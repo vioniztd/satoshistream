@@ -20,7 +20,7 @@
         <!-- Header -->
         <header class="app-header">
             <div class="header-logo">
-                <div class="logo-icon">BTC</div>
+                <div class="logo-icon" id="header-logo-icon">BTC</div>
                 <div class="logo-text">
                     <h1>SatoshiStream</h1>
                     <p>Real-Time Binance Ticker</p>
@@ -104,12 +104,48 @@
             <div class="panel-left">
                 <!-- Price Widget -->
                 <div class="card price-card" id="price-card">
-                    <div class="card-header">
-                        <div class="card-title">
-                            <i data-lucide="coins" class="icon-primary"></i>
-                            <span>Bitcoin / US Dollar</span>
+                    <div class="card-header coin-selector-header">
+                        <button type="button" id="btn-coin-selector" class="coin-selector-trigger" aria-haspopup="listbox" aria-expanded="false" title="Switch cryptocurrency pair">
+                            <div class="card-title coin-trigger-left">
+                                <span id="active-coin-avatar" class="coin-avatar" style="--coin-color: #f7931a;">BTC</span>
+                                <div class="coin-trigger-text">
+                                    <span id="active-coin-title" class="coin-trigger-name">Bitcoin / US Dollar</span>
+                                    <span id="active-coin-meta" class="coin-trigger-meta">Layer 1 • Store of Value</span>
+                                </div>
+                            </div>
+                            <span class="symbol-badge coin-symbol-pill">
+                                <span id="active-coin-symbol">BTCUSDT</span>
+                                <i data-lucide="chevron-down" class="coin-chevron"></i>
+                            </span>
+                        </button>
+
+                        <!-- Searchable Coin Dropdown (Hick's Law: Top 6 default + progressive search) -->
+                        <div id="coin-dropdown" class="coin-dropdown hidden" role="dialog" aria-label="Select cryptocurrency">
+                            <div class="coin-search-box">
+                                <i data-lucide="search" class="coin-search-icon"></i>
+                                <input type="text" id="coin-search-input" class="coin-search-input" placeholder="Search 30+ coins (ETH, SOL, PEPE...)" autocomplete="off" spellcheck="false" aria-label="Search cryptocurrency">
+                                <button type="button" id="btn-coin-search-clear" class="coin-search-clear hidden" aria-label="Clear search">&times;</button>
+                            </div>
+
+                            <div class="coin-category-tabs" id="coin-category-tabs" role="tablist" aria-label="Coin categories">
+                                <button type="button" class="coin-cat-tab active" data-category="top" role="tab" aria-selected="true">Top</button>
+                                <button type="button" class="coin-cat-tab" data-category="layer1" role="tab" aria-selected="false">Layer 1</button>
+                                <button type="button" class="coin-cat-tab" data-category="defi" role="tab" aria-selected="false">DeFi &amp; L2</button>
+                                <button type="button" class="coin-cat-tab" data-category="ai_pay" role="tab" aria-selected="false">AI &amp; Pay</button>
+                                <button type="button" class="coin-cat-tab" data-category="meme" role="tab" aria-selected="false">Meme</button>
+                            </div>
+
+                            <div class="coin-list-section-label" id="coin-list-label">Top 6 Popular Coins</div>
+
+                            <div id="coin-list" class="coin-list" role="listbox" aria-label="Cryptocurrency options">
+                                <!-- Populated dynamically by app.js -->
+                            </div>
+
+                            <div class="coin-dropdown-footer" id="coin-dropdown-footer">
+                                <i data-lucide="sparkles" class="coin-footer-icon"></i>
+                                <span id="coin-footer-hint">Showing 6 curated coins • Type to search all 31</span>
+                            </div>
                         </div>
-                        <span class="symbol-badge">BTCUSDT</span>
                     </div>
                     <div class="card-body">
                         <div class="price-display-container">
@@ -157,7 +193,7 @@
                         <div class="market-stat-row">
                             <div class="stat-row-left">
                                 <i data-lucide="coins" class="stat-icon indigo"></i>
-                                <span class="stat-row-label">24h Volume (BTC)</span>
+                                <span id="stat-volume-label" class="stat-row-label">24h Volume (BTC)</span>
                             </div>
                             <span id="btc-volume" class="stat-row-val">--,--</span>
                         </div>

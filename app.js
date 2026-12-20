@@ -9,6 +9,12 @@ const init = () => {
     }
 
     // UI Elements
+    const headerLogoIconEl = document.getElementById('header-logo-icon');
+    const activeCoinAvatarEl = document.getElementById('active-coin-avatar');
+    const activeCoinTitleEl = document.getElementById('active-coin-title');
+    const activeCoinMetaEl = document.getElementById('active-coin-meta');
+    const activeCoinSymbolEl = document.getElementById('active-coin-symbol');
+    const statVolumeLabelEl = document.getElementById('stat-volume-label');
     const btcPriceEl = document.getElementById('btc-price');
     const priceCardEl = document.getElementById('price-card');
     const btcChangeValEl = document.getElementById('btc-change-val');
@@ -36,9 +42,102 @@ const init = () => {
     // State variables
     let lastPrice = null;
     let ws = null;
+    let wsReconnectTimeoutId = null;
     let connectTime = null;
     let timerInterval = null;
+    let activeFetchSeq = 0;
     const maxTradesLog = 15;
+
+    // --- Famous Crypto Coins Catalog (Hick's Law: Top 6 default + 31 total searchable) ---
+    const COINS = [
+        // Top 6 Curated Coins (Default View)
+        { symbol: 'BTCUSDT', base: 'BTC', name: 'Bitcoin', category: 'Layer 1', group: 'layer1', top: true, color: '#f7931a', tagline: 'Digital gold & flagship store of value', aliases: 'satoshi king gold', precision: 2, simPrice: 68540.25 },
+        { symbol: 'ETHUSDT', base: 'ETH', name: 'Ethereum', category: 'Layer 1', group: 'layer1', top: true, color: '#627eea', tagline: 'Leading smart contract & DeFi platform', aliases: 'ether vitalik erc20', precision: 2, simPrice: 3420.50 },
+        { symbol: 'SOLUSDT', base: 'SOL', name: 'Solana', category: 'Layer 1', group: 'layer1', top: true, color: '#14f195', tagline: 'High-throughput, low-fee Layer 1 network', aliases: 'spl phantom', precision: 2, simPrice: 178.40 },
+        { symbol: 'BNBUSDT', base: 'BNB', name: 'BNB', category: 'Layer 1', group: 'layer1', top: true, color: '#f3ba2f', tagline: 'Binance ecosystem & BNB Smart Chain native', aliases: 'binance bsc', precision: 2, simPrice: 612.80 },
+        { symbol: 'XRPUSDT', base: 'XRP', name: 'XRP', category: 'Payments', group: 'ai_pay', top: true, color: '#38bdf8', tagline: 'Fast cross-border institutional settlement', aliases: 'ripple', precision: 4, simPrice: 2.1850 },
+        { symbol: 'DOGEUSDT', base: 'DOGE', name: 'Dogecoin', category: 'Meme', group: 'meme', top: true, color: '#e2b714', tagline: 'Original community-driven meme coin', aliases: 'shiba elon dog', precision: 5, simPrice: 0.16840 },
+
+        // Layer 1 Networks
+        { symbol: 'ADAUSDT', base: 'ADA', name: 'Cardano', category: 'Layer 1', group: 'layer1', top: false, color: '#3b82f6', tagline: 'Peer-reviewed proof-of-stake blockchain', aliases: 'hoskinson', precision: 4, simPrice: 0.6820 },
+        { symbol: 'AVAXUSDT', base: 'AVAX', name: 'Avalanche', category: 'Layer 1', group: 'layer1', top: false, color: '#e84142', tagline: 'Subnet-based high-speed smart contracts', aliases: 'avalanche subnet', precision: 2, simPrice: 36.45 },
+        { symbol: 'TONUSDT', base: 'TON', name: 'Toncoin', category: 'Layer 1', group: 'layer1', top: false, color: '#0098ea', tagline: 'Telegram-integrated Open Network blockchain', aliases: 'telegram open network', precision: 3, simPrice: 5.420 },
+        { symbol: 'SUIUSDT', base: 'SUI', name: 'Sui', category: 'Layer 1', group: 'layer1', top: false, color: '#4da2ff', tagline: 'Move-based parallel execution Layer 1', aliases: 'mysten move', precision: 4, simPrice: 2.8450 },
+        { symbol: 'TRXUSDT', base: 'TRX', name: 'TRON', category: 'Layer 1', group: 'layer1', top: false, color: '#ff060a', tagline: 'High-volume stablecoin & payments chain', aliases: 'trc20 justin', precision: 4, simPrice: 0.2410 },
+        { symbol: 'DOTUSDT', base: 'DOT', name: 'Polkadot', category: 'Layer 1', group: 'layer1', top: false, color: '#e6007a', tagline: 'Multi-chain interoperable parachain protocol', aliases: 'parachain web3', precision: 3, simPrice: 6.850 },
+        { symbol: 'NEARUSDT', base: 'NEAR', name: 'NEAR Protocol', category: 'Layer 1', group: 'layer1', top: false, color: '#00ec97', tagline: 'Sharded chain-abstraction & AI Layer 1', aliases: 'sharding ai', precision: 3, simPrice: 5.120 },
+        { symbol: 'APTUSDT', base: 'APT', name: 'Aptos', category: 'Layer 1', group: 'layer1', top: false, color: '#2dd4bf', tagline: 'Scalable Move language Layer 1 blockchain', aliases: 'move diem', precision: 2, simPrice: 9.45 },
+        { symbol: 'ATOMUSDT', base: 'ATOM', name: 'Cosmos', category: 'Layer 1', group: 'layer1', top: false, color: '#818cf8', tagline: 'Internet of blockchains connected via IBC', aliases: 'ibc tendermint', precision: 3, simPrice: 6.920 },
+        { symbol: 'HBARUSDT', base: 'HBAR', name: 'Hedera', category: 'Layer 1', group: 'layer1', top: false, color: '#94a3b8', tagline: 'Enterprise-grade hashgraph distributed ledger', aliases: 'hashgraph', precision: 5, simPrice: 0.19450 },
+        { symbol: 'ICPUSDT', base: 'ICP', name: 'Internet Computer', category: 'Layer 1', group: 'layer1', top: false, color: '#f472b6', tagline: 'Full-stack decentralized cloud computing', aliases: 'dfinity cloud', precision: 2, simPrice: 10.25 },
+
+        // DeFi & Layer 2
+        { symbol: 'LINKUSDT', base: 'LINK', name: 'Chainlink', category: 'DeFi', group: 'defi', top: false, color: '#375bd2', tagline: 'Industry-standard decentralized oracle network', aliases: 'oracle ccip', precision: 2, simPrice: 18.60 },
+        { symbol: 'UNIUSDT', base: 'UNI', name: 'Uniswap', category: 'DeFi', group: 'defi', top: false, color: '#ff007a', tagline: 'Largest decentralized AMM token exchange', aliases: 'dex amm swap', precision: 2, simPrice: 9.85 },
+        { symbol: 'AAVEUSDT', base: 'AAVE', name: 'Aave', category: 'DeFi', group: 'defi', top: false, color: '#b6509e', tagline: 'Leading decentralized liquidity & lending', aliases: 'lending borrow defi', precision: 2, simPrice: 248.30 },
+        { symbol: 'ARBUSDT', base: 'ARB', name: 'Arbitrum', category: 'Layer 2', group: 'defi', top: false, color: '#28a0f0', tagline: 'Top Ethereum optimistic rollup scaling L2', aliases: 'rollup ethereum l2', precision: 4, simPrice: 0.7850 },
+        { symbol: 'OPUSDT', base: 'OP', name: 'Optimism', category: 'Layer 2', group: 'defi', top: false, color: '#ff0420', tagline: 'Ethereum Superchain optimistic Layer 2', aliases: 'superchain rollup l2', precision: 4, simPrice: 1.6420 },
+        { symbol: 'POLUSDT', base: 'POL', name: 'Polygon', category: 'Layer 2', group: 'defi', top: false, color: '#8247e5', tagline: 'Ethereum scaling & ZK aggregation ecosystem', aliases: 'matic polygon zk', precision: 4, simPrice: 0.4320 },
+
+        // AI, Infrastructure & Payments
+        { symbol: 'TAOUSDT', base: 'TAO', name: 'Bittensor', category: 'AI & Infra', group: 'ai_pay', top: false, color: '#e2e8f0', tagline: 'Decentralized machine learning subnet network', aliases: 'ai machine learning', precision: 2, simPrice: 462.50 },
+        { symbol: 'FETUSDT', base: 'FET', name: 'ASI Alliance', category: 'AI & Infra', group: 'ai_pay', top: false, color: '#38bdf8', tagline: 'Autonomous AI agents & Fetch.ai ecosystem', aliases: 'fetch agix ocean ai', precision: 4, simPrice: 1.3250 },
+        { symbol: 'RENDERUSDT', base: 'RENDER', name: 'Render', category: 'AI & Infra', group: 'ai_pay', top: false, color: '#f43f5e', tagline: 'Decentralized GPU rendering & AI compute', aliases: 'rndr gpu ai 3d', precision: 3, simPrice: 7.150 },
+        { symbol: 'LTCUSDT', base: 'LTC', name: 'Litecoin', category: 'Payments', group: 'ai_pay', top: false, color: '#a5b4fc', tagline: 'Fast peer-to-peer digital silver payments', aliases: 'silver', precision: 2, simPrice: 98.40 },
+        { symbol: 'BCHUSDT', base: 'BCH', name: 'Bitcoin Cash', category: 'Payments', group: 'ai_pay', top: false, color: '#22c55e', tagline: 'Low-fee peer-to-peer electronic cash', aliases: 'bitcoin cash', precision: 2, simPrice: 432.60 },
+        { symbol: 'XLMUSDT', base: 'XLM', name: 'Stellar', category: 'Payments', group: 'ai_pay', top: false, color: '#7dd3fc', tagline: 'Open network for global money transfers', aliases: 'lumens payments', precision: 4, simPrice: 0.3420 },
+
+        // Meme Coins
+        { symbol: 'SHIBUSDT', base: 'SHIB', name: 'Shiba Inu', category: 'Meme', group: 'meme', top: false, color: '#f97316', tagline: 'Community meme ecosystem with Shibarium L2', aliases: 'shibarium doge meme', precision: 8, simPrice: 0.00001840 },
+        { symbol: 'PEPEUSDT', base: 'PEPE', name: 'Pepe', category: 'Meme', group: 'meme', top: false, color: '#4ade80', tagline: 'High-liquidity Ethereum frog meme token', aliases: 'frog meme', precision: 8, simPrice: 0.00001125 }
+    ];
+
+    const savedCoinSymbol = localStorage.getItem('satoshi_active_coin') || 'BTCUSDT';
+    let activeCoin = COINS.find(c => c.symbol === savedCoinSymbol) || COINS[0];
+    const coinTickerCache = {}; // { BTCUSDT: { price: number, changePct: number } }
+    let lastTickerBatchFetch = 0;
+
+    function getPricePrecision(coin = activeCoin) {
+        return coin && typeof coin.precision === 'number' ? coin.precision : 2;
+    }
+
+    function getMinMove(coin = activeCoin) {
+        return Number((1 / Math.pow(10, getPricePrecision(coin))).toFixed(getPricePrecision(coin)));
+    }
+
+    function updatePriceDisplayFont(formattedPrice) {
+        if (!btcPriceEl) return;
+        const len = String(formattedPrice || '').length;
+        btcPriceEl.classList.toggle('price-compact', len >= 10 && len < 12);
+        btcPriceEl.classList.toggle('price-micro', len >= 12);
+    }
+
+    function updateCoinHeaderUI() {
+        document.title = `${activeCoin.name} (${activeCoin.symbol}) — SatoshiStream`;
+        if (headerLogoIconEl) {
+            headerLogoIconEl.textContent = activeCoin.base;
+            headerLogoIconEl.classList.toggle('logo-compact', activeCoin.base.length === 4);
+            headerLogoIconEl.classList.toggle('logo-xs', activeCoin.base.length >= 5);
+            headerLogoIconEl.style.background = `linear-gradient(135deg, ${activeCoin.color}, #1f2937)`;
+            headerLogoIconEl.style.color = '#ffffff';
+        }
+        if (activeCoinAvatarEl) {
+            activeCoinAvatarEl.textContent = activeCoin.base.slice(0, 4);
+            activeCoinAvatarEl.style.setProperty('--coin-color', activeCoin.color);
+        }
+        if (activeCoinTitleEl) {
+            activeCoinTitleEl.textContent = `${activeCoin.name} / US Dollar`;
+        }
+        if (activeCoinMetaEl) {
+            activeCoinMetaEl.textContent = `${activeCoin.category} • ${activeCoin.tagline}`;
+        }
+        if (activeCoinSymbolEl) {
+            activeCoinSymbolEl.textContent = activeCoin.symbol;
+        }
+        if (statVolumeLabelEl) {
+            statVolumeLabelEl.textContent = `24h Volume (${activeCoin.base})`;
+        }
+    }
     
     // Fallback simulation variables
     let isSimulated = false;
@@ -227,6 +326,9 @@ const init = () => {
             activeSeries = null;
         }
 
+        const pricePrecision = getPricePrecision();
+        const priceMinMove = getMinMove();
+
         if (currentChartType === 'area') {
             activeSeries = chart.addAreaSeries({
                 topColor: 'rgba(99, 102, 241, 0.4)',
@@ -235,8 +337,8 @@ const init = () => {
                 lineWidth: 2,
                 priceFormat: {
                     type: 'price',
-                    precision: 2,
-                    minMove: 0.01,
+                    precision: pricePrecision,
+                    minMove: priceMinMove,
                 },
             });
         } else if (currentChartType === 'candlestick') {
@@ -248,8 +350,8 @@ const init = () => {
                 wickDownColor: '#ef4444',
                 priceFormat: {
                     type: 'price',
-                    precision: 2,
-                    minMove: 0.01,
+                    precision: pricePrecision,
+                    minMove: priceMinMove,
                 },
             });
         } else if (currentChartType === 'bar') {
@@ -258,12 +360,12 @@ const init = () => {
                 downColor: '#ef4444',
                 priceFormat: {
                     type: 'price',
-                    precision: 2,
-                    minMove: 0.01,
+                    precision: pricePrecision,
+                    minMove: priceMinMove,
                 },
             });
         } else if (currentChartType === 'aesthetic') {
-            let basePrice = 60000;
+            let basePrice = activeCoin.simPrice;
             if (chartData && chartData.length > 0) {
                 basePrice = chartData[0].close;
             }
@@ -278,8 +380,8 @@ const init = () => {
                 lineWidth: 2.5,
                 priceFormat: {
                     type: 'price',
-                    precision: 2,
-                    minMove: 0.01,
+                    precision: pricePrecision,
+                    minMove: priceMinMove,
                 },
             });
         }
@@ -356,16 +458,17 @@ const init = () => {
     function calculateSMA(data, period) {
         const smaValues = [];
         if (data.length < period) return smaValues;
+        const prec = getPricePrecision();
         
         let sum = 0;
         for (let i = 0; i < period; i++) {
             sum += data[i].close;
         }
-        smaValues.push({ time: data[period - 1].time, value: parseFloat((sum / period).toFixed(2)) });
+        smaValues.push({ time: data[period - 1].time, value: parseFloat((sum / period).toFixed(prec)) });
         
         for (let i = period; i < data.length; i++) {
             sum = sum - data[i - period].close + data[i].close;
-            smaValues.push({ time: data[i].time, value: parseFloat((sum / period).toFixed(2)) });
+            smaValues.push({ time: data[i].time, value: parseFloat((sum / period).toFixed(prec)) });
         }
         return smaValues;
     }
@@ -373,6 +476,7 @@ const init = () => {
     function calculateEMA(data, period) {
         const emaValues = [];
         if (data.length < period) return emaValues;
+        const prec = getPricePrecision();
         
         const alpha = 2 / (period + 1);
         
@@ -381,11 +485,11 @@ const init = () => {
             sum += data[i].close;
         }
         let prevEma = sum / period;
-        emaValues.push({ time: data[period - 1].time, value: parseFloat(prevEma.toFixed(2)) });
+        emaValues.push({ time: data[period - 1].time, value: parseFloat(prevEma.toFixed(prec)) });
         
         for (let i = period; i < data.length; i++) {
             const curEma = data[i].close * alpha + prevEma * (1 - alpha);
-            emaValues.push({ time: data[i].time, value: parseFloat(curEma.toFixed(2)) });
+            emaValues.push({ time: data[i].time, value: parseFloat(curEma.toFixed(prec)) });
             prevEma = curEma;
         }
         return emaValues;
@@ -394,6 +498,7 @@ const init = () => {
     function calculateMMA(data, period) {
         const mmaValues = [];
         if (data.length < period) return mmaValues;
+        const prec = getPricePrecision();
         
         const alpha = 1 / period;
         
@@ -402,11 +507,11 @@ const init = () => {
             sum += data[i].close;
         }
         let prevMma = sum / period;
-        mmaValues.push({ time: data[period - 1].time, value: parseFloat(prevMma.toFixed(2)) });
+        mmaValues.push({ time: data[period - 1].time, value: parseFloat(prevMma.toFixed(prec)) });
         
         for (let i = period; i < data.length; i++) {
             const curMma = data[i].close * alpha + prevMma * (1 - alpha);
-            mmaValues.push({ time: data[i].time, value: parseFloat(curMma.toFixed(2)) });
+            mmaValues.push({ time: data[i].time, value: parseFloat(curMma.toFixed(prec)) });
             prevMma = curMma;
         }
         return mmaValues;
@@ -776,15 +881,16 @@ const init = () => {
         signalEma.forEach(v => signalMap.set(v.time, v.value));
         
         // 4. Combine into final result with Histogram
+        const macdPrec = Math.max(2, getPricePrecision());
         macdLineData.forEach(m => {
             if (signalMap.has(m.time)) {
                 const signalVal = signalMap.get(m.time);
                 const histVal = m.value - signalVal;
                 results.push({
                     time: m.time,
-                    macd: parseFloat(m.value.toFixed(2)),
-                    signal: parseFloat(signalVal.toFixed(2)),
-                    histogram: parseFloat(histVal.toFixed(2))
+                    macd: parseFloat(m.value.toFixed(macdPrec)),
+                    signal: parseFloat(signalVal.toFixed(macdPrec)),
+                    histogram: parseFloat(histVal.toFixed(macdPrec))
                 });
             }
         });
@@ -832,12 +938,19 @@ const init = () => {
             },
         });
 
+        const macdPriceFormat = {
+            type: 'price',
+            precision: Math.max(2, getPricePrecision()),
+            minMove: getMinMove(),
+        };
+
         // Add MACD Line Series (Cyan)
         macdLineSeries = macdChart.addLineSeries({
             color: '#22d3ee',
             lineWidth: 1.2,
             lastValueVisible: true,
-            title: 'MACD (12, 26)'
+            title: 'MACD (12, 26)',
+            priceFormat: macdPriceFormat,
         });
 
         // Add Signal Line Series (Rose)
@@ -845,15 +958,13 @@ const init = () => {
             color: '#fb7185',
             lineWidth: 1.2,
             lastValueVisible: true,
-            title: 'Signal (9)'
+            title: 'Signal (9)',
+            priceFormat: macdPriceFormat,
         });
 
         // Add Histogram Series
         macdHistSeries = macdChart.addHistogramSeries({
-            priceFormat: {
-                type: 'price',
-                precision: 2,
-            },
+            priceFormat: macdPriceFormat,
             lastValueVisible: false,
         });
 
@@ -1010,7 +1121,7 @@ const init = () => {
                 price = minVal + f.ratio * diff;
             }
 
-            const labelTitle = `Fib ${f.pct} ($${price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
+            const labelTitle = `Fib ${f.pct} ($${formatPrice(price)})`;
 
             try {
                 const line = activeSeries.createPriceLine({
@@ -1566,20 +1677,26 @@ const init = () => {
     }
 
     // --- Format Helpers ---
-    function formatPrice(val) {
-        return parseFloat(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function formatPrice(val, prec = getPricePrecision()) {
+        const num = parseFloat(val);
+        if (!Number.isFinite(num)) return '--';
+        const d = Math.max(0, Math.min(8, prec));
+        return num.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
     }
 
     function formatBTCVolume(val) {
         const num = parseFloat(val);
-        if (num >= 1e6) {
-            return (num / 1e6).toFixed(2) + ' M';
-        }
+        if (!Number.isFinite(num)) return '--';
+        if (num >= 1e12) return (num / 1e12).toFixed(2) + ' T';
+        if (num >= 1e9)  return (num / 1e9).toFixed(2) + ' B';
+        if (num >= 1e6)  return (num / 1e6).toFixed(2) + ' M';
+        if (num >= 1e3)  return (num / 1e3).toFixed(2) + ' K';
         return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function formatUSDTVolume(val) {
         const num = parseFloat(val);
+        if (!Number.isFinite(num)) return '--';
         if (num >= 1e9) {
             return (num / 1e9).toFixed(2) + ' B';
         }
@@ -1589,8 +1706,20 @@ const init = () => {
         return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    function formatNumber(val, decimals = 2) {
-        return parseFloat(val).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    function formatTradeSize(val) {
+        const num = parseFloat(val);
+        if (!Number.isFinite(num)) return '--';
+        if (num >= 1e6) return (num / 1e6).toFixed(2) + 'M';
+        if (num >= 1e3) return (num / 1e3).toFixed(2) + 'K';
+        if (num >= 1)   return num.toFixed(2);
+        return num.toFixed(4);
+    }
+
+    function formatNumber(val, decimals = getPricePrecision()) {
+        const num = parseFloat(val);
+        if (!Number.isFinite(num)) return '--';
+        const d = Math.max(0, Math.min(8, decimals));
+        return num.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
     }
 
     // --- Live Trades List UI Update ---
@@ -1612,7 +1741,7 @@ const init = () => {
         row.innerHTML = `
             <span class="trade-time">${timeStr}</span>
             <span class="trade-price ${sideClass}">${formatPrice(price)}</span>
-            <span class="trade-size">${parseFloat(size).toFixed(4)}</span>
+            <span class="trade-size">${formatTradeSize(size)}</span>
         `;
         
         tradesListEl.insertBefore(row, tradesListEl.firstChild);
@@ -1647,6 +1776,22 @@ const init = () => {
     function connectBinanceWS() {
         if (isSimulated) return;
 
+        if (wsReconnectTimeoutId) {
+            clearTimeout(wsReconnectTimeoutId);
+            wsReconnectTimeoutId = null;
+        }
+        if (ws) {
+            ws.onopen = null;
+            ws.onmessage = null;
+            ws.onerror = null;
+            ws.onclose = null;
+            try { ws.close(); } catch (e) {}
+            ws = null;
+        }
+
+        const targetSymbol = activeCoin.symbol;
+        const lowerSym = targetSymbol.toLowerCase();
+
         connectionAttempts++;
         statusBadgeEl.className = 'status-badge disconnected';
         statusTextEl.textContent = 'Connecting...';
@@ -1658,7 +1803,7 @@ const init = () => {
         
         // Timeout fallback to simulation mode after 10 seconds
         connectTimeoutId = setTimeout(() => {
-            if (!hasConnectedOnce && !isSimulated) {
+            if (!hasConnectedOnce && !isSimulated && activeCoin.symbol === targetSymbol) {
                 console.warn("Connection attempts timed out. Switching to simulation mode.");
                 if (ws) {
                     ws.onclose = null; // Prevent triggering reconnect
@@ -1669,10 +1814,12 @@ const init = () => {
         }, 10000);
 
         // Connect to Binance Spot WebSocket stream combining ticker and trade streams
-        const streamsUrl = `${getWsBase()}/stream?streams=btcusdt@ticker/btcusdt@trade`;
-        ws = new WebSocket(streamsUrl);
+        const streamsUrl = `${getWsBase()}/stream?streams=${lowerSym}@ticker/${lowerSym}@trade`;
+        const currentWs = new WebSocket(streamsUrl);
+        ws = currentWs;
 
-        ws.onopen = () => {
+        currentWs.onopen = () => {
+            if (ws !== currentWs || activeCoin.symbol !== targetSymbol) return;
             hasConnectedOnce = true;
             connectionAttempts = 0;
             if (connectTimeoutId) clearTimeout(connectTimeoutId);
@@ -1686,7 +1833,8 @@ const init = () => {
             startSessionTimer();
         };
 
-        ws.onmessage = (event) => {
+        currentWs.onmessage = (event) => {
+            if (ws !== currentWs || activeCoin.symbol !== targetSymbol) return;
             try {
                 const response = JSON.parse(event.data);
                 handleIncomingMessage(response);
@@ -1695,14 +1843,16 @@ const init = () => {
             }
         };
 
-        ws.onerror = (err) => {
+        currentWs.onerror = (err) => {
+            if (ws !== currentWs) return;
             console.error("WebSocket Error: ", err);
         };
 
-        ws.onclose = () => {
+        currentWs.onclose = () => {
+            if (ws !== currentWs) return;
             if (connectTimeoutId) clearTimeout(connectTimeoutId);
             
-            if (isSimulated) return;
+            if (isSimulated || activeCoin.symbol !== targetSymbol) return;
 
             statusBadgeEl.className = 'status-badge disconnected';
             statusTextEl.textContent = 'Disconnected';
@@ -1718,11 +1868,11 @@ const init = () => {
                     startSimulationMode();
                 } else {
                     console.log("WebSocket connection failed. Retrying in 2 seconds...");
-                    setTimeout(connectBinanceWS, 2000);
+                    wsReconnectTimeoutId = setTimeout(connectBinanceWS, 2000);
                 }
             } else {
                 console.log("WebSocket connection lost. Reconnecting in 3 seconds...");
-                setTimeout(connectBinanceWS, 3000);
+                wsReconnectTimeoutId = setTimeout(connectBinanceWS, 3000);
             }
         };
     }
@@ -1740,13 +1890,23 @@ const init = () => {
             latencyValEl.textContent = `Latency: ${latency} ms`;
         }
 
-        if (stream === 'btcusdt@ticker') {
+        const lowerSym = activeCoin.symbol.toLowerCase();
+
+        if (stream === `${lowerSym}@ticker`) {
             // Update main price display
             const currentPrice = parseFloat(data.c);
             const changePercent = parseFloat(data.P);
             const changePrice = parseFloat(data.p);
             
-            btcPriceEl.textContent = formatPrice(data.c);
+            const formatted = formatPrice(data.c);
+            btcPriceEl.textContent = formatted;
+            updatePriceDisplayFont(formatted);
+
+            // Keep dropdown mini-ticker cache fresh for active coin
+            coinTickerCache[activeCoin.symbol] = {
+                price: currentPrice,
+                changePct: changePercent
+            };
             
             // Up/Down Visual cues
             if (lastPrice !== null) {
@@ -1762,7 +1922,7 @@ const init = () => {
             btcChangeValEl.textContent = (changePercent >= 0 ? '+' : '') + changePercent.toFixed(2) + '%';
             btcChangeValEl.className = `stat-val ${changePercent >= 0 ? 'positive' : 'negative'}`;
             
-            btcChangeUsdEl.textContent = (changePrice >= 0 ? '+' : '') + formatNumber(changePrice);
+            btcChangeUsdEl.textContent = (changePrice >= 0 ? '+' : '') + formatNumber(changePrice, getPricePrecision());
             btcChangeUsdEl.className = `stat-val ${changePrice >= 0 ? 'positive' : 'negative'}`;
 
             // Update 24h market stats
@@ -1771,7 +1931,7 @@ const init = () => {
             btcVolumeEl.textContent = formatBTCVolume(data.v);
             btcQVolumeEl.textContent = '$' + formatUSDTVolume(data.q);
             
-        } else if (stream === 'btcusdt@trade') {
+        } else if (stream === `${lowerSym}@trade`) {
             const price = parseFloat(data.p);
             const quantity = data.q;
             const isBuyerMaker = data.m;
@@ -1906,6 +2066,10 @@ const init = () => {
             ws.close();
         }
         if (connectTimeoutId) clearTimeout(connectTimeoutId);
+        if (wsReconnectTimeoutId) {
+            clearTimeout(wsReconnectTimeoutId);
+            wsReconnectTimeoutId = null;
+        }
         
         // 2. Clear chart and UI stats
         if (activeSeries) {
@@ -1945,6 +2109,8 @@ const init = () => {
 
     function expandSubminuteKlines(points, ratio) {
         const expanded = [];
+        const prec = getPricePrecision();
+        const minMove = getMinMove();
         for (let i = 0; i < points.length - 1; i++) {
             const current = points[i];
             const next = points[i + 1];
@@ -1953,17 +2119,18 @@ const init = () => {
             const startPrice = current.close;
             const endPrice = next.close;
             const priceDiff = endPrice - startPrice;
+            const maxWick = Math.max(minMove, Math.abs(startPrice) * 0.00015);
             
             let lastClose = startPrice;
             for (let j = 0; j < ratio; j++) {
                 const targetClose = startPrice + ((j + 1) * priceDiff) / ratio;
                 const jitter = (Math.random() - 0.5) * (priceDiff / ratio) * 0.5;
-                const stepClose = parseFloat((targetClose + jitter).toFixed(2));
+                const stepClose = parseFloat((targetClose + jitter).toFixed(prec));
                 const stepOpen = lastClose;
                 
-                const wickDev = Math.random() * 4.0;
-                const stepHigh = parseFloat((Math.max(stepOpen, stepClose) + wickDev).toFixed(2));
-                const stepLow = parseFloat((Math.min(stepOpen, stepClose) - wickDev).toFixed(2));
+                const wickDev = Math.random() * maxWick;
+                const stepHigh = parseFloat((Math.max(stepOpen, stepClose) + wickDev).toFixed(prec));
+                const stepLow = parseFloat((Math.min(stepOpen, stepClose) - wickDev).toFixed(prec));
                 
                 const t = Math.floor(current.time + j * stepTime);
                 expanded.push({
@@ -1981,22 +2148,55 @@ const init = () => {
     
     function fetchAllTimeHistory() {
         isChartDataLoading = true;
+        const fetchSeq = ++activeFetchSeq;
         const fetchInterval = currentInterval;
-        
-        fetch('btc-history.json')
+        const fetchSymbol = activeCoin.symbol;
+
+        if (fetchSymbol === 'BTCUSDT') {
+            fetch('btc-history.json')
+                .then(res => {
+                    if (!res.ok) throw new Error("HTTP error " + res.status);
+                    return res.json();
+                })
+                .then(data => {
+                    if (fetchSeq !== activeFetchSeq || currentInterval !== fetchInterval || activeCoin.symbol !== fetchSymbol) return;
+                    chartData.length = 0;
+                    data.forEach(p => chartData.push(p));
+                    renderChartData(true);
+                })
+                .catch(err => {
+                    console.error("Failed to load local all-time history:", err);
+                    if (fetchSeq === activeFetchSeq) {
+                        isChartDataLoading = false;
+                    }
+                });
+            return;
+        }
+
+        // For non-BTC coins, fetch weekly history from Binance REST API
+        const url = `${getRestBase()}/api/v3/klines?symbol=${fetchSymbol}&interval=1w&limit=1000`;
+        fetch(url)
             .then(res => {
                 if (!res.ok) throw new Error("HTTP error " + res.status);
                 return res.json();
             })
             .then(data => {
-                if (currentInterval !== fetchInterval) return;
+                if (fetchSeq !== activeFetchSeq || currentInterval !== fetchInterval || activeCoin.symbol !== fetchSymbol) return;
                 chartData.length = 0;
-                data.forEach(p => chartData.push(p));
+                data.forEach(k => {
+                    chartData.push({
+                        time: Math.floor(k[0] / 1000),
+                        open: parseFloat(k[1]),
+                        high: parseFloat(k[2]),
+                        low: parseFloat(k[3]),
+                        close: parseFloat(k[4])
+                    });
+                });
                 renderChartData(true);
             })
             .catch(err => {
-                console.error("Failed to load local all-time history:", err);
-                if (currentInterval === fetchInterval) {
+                console.error("Failed to fetch all-time history for " + fetchSymbol + ":", err);
+                if (fetchSeq === activeFetchSeq) {
                     isChartDataLoading = false;
                 }
             });
@@ -2012,7 +2212,9 @@ const init = () => {
             return;
         }
         isChartDataLoading = true;
+        const fetchSeq = ++activeFetchSeq;
         const fetchInterval = currentInterval;
+        const fetchSymbol = activeCoin.symbol;
         
         let binanceInterval = '1m';
         let groupSize = 1;
@@ -2039,7 +2241,7 @@ const init = () => {
             case '5y': binanceInterval = '1M'; groupSize = 60; break;
         }
         
-        const url = `${getRestBase()}/api/v3/klines?symbol=BTCUSDT&interval=${binanceInterval}&limit=500`;
+        const url = `${getRestBase()}/api/v3/klines?symbol=${fetchSymbol}&interval=${binanceInterval}&limit=500`;
         
         fetch(url)
             .then(res => {
@@ -2047,7 +2249,7 @@ const init = () => {
                 return res.json();
             })
             .then(data => {
-                if (currentInterval !== fetchInterval) return;
+                if (fetchSeq !== activeFetchSeq || currentInterval !== fetchInterval || activeCoin.symbol !== fetchSymbol) return;
                 
                 let points = data.map(k => ({
                     time: Math.floor(k[0] / 1000),
@@ -2069,7 +2271,7 @@ const init = () => {
             })
             .catch(err => {
                 console.error("Failed to fetch historical klines:", err);
-                if (currentInterval === fetchInterval) {
+                if (fetchSeq === activeFetchSeq) {
                     isChartDataLoading = false;
                 }
             });
@@ -2078,8 +2280,10 @@ const init = () => {
     function generateSimulatedHistory() {
         clearSrLevels();
         chartData.length = 0;
+        const simSymbol = activeCoin.symbol;
+        const fetchSeq = ++activeFetchSeq;
         
-        if (currentInterval === 'all') {
+        if (currentInterval === 'all' && simSymbol === 'BTCUSDT') {
             isChartDataLoading = true;
             fetch('btc-history.json')
                 .then(res => {
@@ -2087,13 +2291,14 @@ const init = () => {
                     return res.json();
                 })
                 .then(data => {
+                    if (fetchSeq !== activeFetchSeq || activeCoin.symbol !== simSymbol) return;
                     chartData.length = 0;
                     data.forEach(p => chartData.push(p));
                     renderChartData(true);
                 })
                 .catch(err => {
                     console.error("Failed to load simulated all-time history:", err);
-                    isChartDataLoading = false;
+                    if (fetchSeq === activeFetchSeq) isChartDataLoading = false;
                 });
             return;
         }
@@ -2118,20 +2323,25 @@ const init = () => {
             case '1y': intervalDuration = 31104000; break;
             case '3y': intervalDuration = 93312000; break;
             case '5y': intervalDuration = 155520000; break;
+            case 'all': intervalDuration = 604800; break;
         }
         
         const now = Math.floor(Date.now() / 1000);
-        let currentPrice = 68540.25;
+        const prec = getPricePrecision();
+        const minMove = getMinMove();
+        let currentPrice = activeCoin.simPrice;
+        const stepVolatility = Math.max(minMove * 2, currentPrice * 0.0012);
+        const wickScale = Math.max(minMove, currentPrice * 0.0004);
         const tempPoints = [];
         
         for (let i = 120; i >= 0; i--) {
             const time = now - (i * intervalDuration);
             const stepOpen = currentPrice;
             const isUp = Math.random() > 0.49;
-            const delta = (Math.random() * 45.0) * (isUp ? 1 : -1);
-            const stepClose = parseFloat((currentPrice + delta).toFixed(2));
-            const stepHigh = parseFloat((Math.max(stepOpen, stepClose) + Math.random() * 12.0).toFixed(2));
-            const stepLow = parseFloat((Math.min(stepOpen, stepClose) - Math.random() * 12.0).toFixed(2));
+            const delta = (Math.random() * stepVolatility) * (isUp ? 1 : -1);
+            const stepClose = Math.max(minMove, parseFloat((currentPrice + delta).toFixed(prec)));
+            const stepHigh = parseFloat((Math.max(stepOpen, stepClose) + Math.random() * wickScale).toFixed(prec));
+            const stepLow = Math.max(minMove, parseFloat((Math.min(stepOpen, stepClose) - Math.random() * wickScale).toFixed(prec)));
             currentPrice = stepClose;
             
             tempPoints.push({
@@ -2149,11 +2359,23 @@ const init = () => {
 
     // --- Client-Side Simulation Mode Engine ---
     function startSimulationMode() {
+        // Ensure no leftover simulation timers run simultaneously
+        simulationIntervals.forEach(clearInterval);
+        simulationIntervals.forEach(clearTimeout);
+        simulationIntervals = [];
+
         isSimulated = true;
         
         if (connectTimeoutId) clearTimeout(connectTimeoutId);
+        if (wsReconnectTimeoutId) {
+            clearTimeout(wsReconnectTimeoutId);
+            wsReconnectTimeoutId = null;
+        }
         
-        console.log("Starting client-side Binance API simulation mode...");
+        const simCoin = activeCoin;
+        const lowerSym = simCoin.symbol.toLowerCase();
+        const minMove = getMinMove(simCoin);
+        console.log(`Starting client-side simulation mode for ${simCoin.symbol}...`);
         
         // Generate simulated history for chart
         generateSimulatedHistory();
@@ -2171,28 +2393,31 @@ const init = () => {
         // Mock latency simulation
         latencyValEl.textContent = 'Latency: 12 ms';
         const latencyInterval = setInterval(() => {
-            if (!isSimulated) return;
+            if (!isSimulated || activeCoin.symbol !== simCoin.symbol) return;
             const fakeLatency = Math.floor(Math.random() * 15) + 5; // 5ms to 20ms
             latencyValEl.textContent = `Latency: ${fakeLatency} ms`;
         }, 3000);
         simulationIntervals.push(latencyInterval);
         
-        // Setup initial simulation variables
-        let currentPrice = 68540.25;
-        let startPrice = 67690.80; // for 24h calculations
-        let dailyHigh = 69210.00;
-        let dailyLow = 67840.50;
-        let dailyVolume = 28452.18;
-        let dailyQuoteVolume = 1949820300.00;
+        // Setup initial simulation variables scaled to active coin
+        let currentPrice = chartData.length > 0 ? chartData[chartData.length - 1].close : simCoin.simPrice;
+        let startPrice = currentPrice * (1 + (Math.random() - 0.5) * 0.03);
+        let dailyHigh = Math.max(currentPrice, startPrice) * 1.015;
+        let dailyLow = Math.min(currentPrice, startPrice) * 0.985;
+        let dailyQuoteVolume = 350000000 + Math.random() * 1200000000;
+        let dailyVolume = dailyQuoteVolume / Math.max(currentPrice, minMove);
+        const tickVol = Math.max(minMove, currentPrice * 0.0005);
+        const tradeSpread = Math.max(minMove, currentPrice * 0.00012);
         
         // Helper to trigger UI ticker update
         function triggerTickerUpdate() {
+            if (!isSimulated || activeCoin.symbol !== simCoin.symbol) return;
             const priceChangeVal = currentPrice - startPrice;
             const priceChangePct = (priceChangeVal / startPrice) * 100;
             
             // Format mock data payload matching Binance ticker stream
             const tickerPayload = {
-                stream: 'btcusdt@ticker',
+                stream: `${lowerSym}@ticker`,
                 data: {
                     c: currentPrice.toString(),
                     P: priceChangePct.toString(),
@@ -2211,20 +2436,21 @@ const init = () => {
         
         // 1. Ticker Loop (Every 1.5s)
         const tickerLoop = setInterval(() => {
-            if (!isSimulated) return;
+            if (!isSimulated || activeCoin.symbol !== simCoin.symbol) return;
             
-            // Random walk: BTC price fluctuations
+            // Random walk: proportional price fluctuations
             const isUp = Math.random() > 0.48; // Slight upward bias
-            const delta = (Math.random() * 25.0) * (isUp ? 1 : -1);
-            currentPrice += delta;
+            const delta = (Math.random() * tickVol) * (isUp ? 1 : -1);
+            currentPrice = Math.max(minMove, currentPrice + delta);
             
             // Update highs/lows
             if (currentPrice > dailyHigh) dailyHigh = currentPrice;
             if (currentPrice < dailyLow) dailyLow = currentPrice;
             
             // Update mock volumes
-            dailyVolume += Math.random() * 0.05;
-            dailyQuoteVolume += Math.random() * 0.05 * currentPrice;
+            const addedQuote = (Math.random() * 15000) + 500;
+            dailyQuoteVolume += addedQuote;
+            dailyVolume += addedQuote / currentPrice;
             
             triggerTickerUpdate();
         }, 1500);
@@ -2232,16 +2458,17 @@ const init = () => {
         
         // 2. Trade Feed Loop (Random interval)
         function generateTrade() {
-            if (!isSimulated) return;
+            if (!isSimulated || activeCoin.symbol !== simCoin.symbol) return;
             
             // Make trades fluctuate slightly around current price
             const isUp = Math.random() > 0.5;
-            const tradePrice = currentPrice + (Math.random() * 5.0) * (isUp ? 1 : -1);
-            const tradeSize = (Math.random() * 0.4) + 0.001; // 0.001 to 0.401 BTC
+            const tradePrice = Math.max(minMove, currentPrice + (Math.random() * tradeSpread) * (isUp ? 1 : -1));
+            const usdNotional = (Math.random() * 18000) + 50;
+            const tradeSize = usdNotional / Math.max(tradePrice, minMove);
             const isBuyerMaker = Math.random() > 0.55; // 45% buys, 55% sells
             
             const tradePayload = {
-                stream: 'btcusdt@trade',
+                stream: `${lowerSym}@trade`,
                 data: {
                     p: tradePrice.toString(),
                     q: tradeSize.toString(),
@@ -2260,7 +2487,8 @@ const init = () => {
         
         // Initial setup and trigger
         triggerTickerUpdate();
-        setTimeout(generateTrade, 500);
+        const initialTradeTimer = setTimeout(generateTrade, 500);
+        simulationIntervals.push(initialTradeTimer);
     }
 
     // Set up button listener
@@ -2525,6 +2753,7 @@ const init = () => {
     function switchToProxy(key) {
         if (!key || !PROXY_ENDPOINTS[key]) return;
         activeProxyKey = key;
+        lastTickerBatchFetch = 0;
         localStorage.setItem('satoshi_proxy', key);
         refreshProxyUI();
 
@@ -2629,7 +2858,368 @@ const init = () => {
     }
     refreshProxyUI();
 
-    // Initialize Chart, Timeframe Data, and Websocket
+    // --- Searchable Coin Selector Controller (Hick's Law: Top 6 Default + Progressive Search) ---
+    const btnCoinSelector = document.getElementById('btn-coin-selector');
+    const coinDropdown = document.getElementById('coin-dropdown');
+    const coinSearchInput = document.getElementById('coin-search-input');
+    const btnCoinSearchClear = document.getElementById('btn-coin-search-clear');
+    const coinCategoryTabs = document.getElementById('coin-category-tabs');
+    const coinListLabel = document.getElementById('coin-list-label');
+    const coinListEl = document.getElementById('coin-list');
+    const coinFooterHint = document.getElementById('coin-footer-hint');
+
+    let activeCoinCategory = 'top';
+    let coinFocusedIndex = -1;
+    let visibleCoinsList = [];
+
+    const CATEGORY_LABELS = {
+        top: 'Top 6 Popular Coins',
+        layer1: 'Layer 1 Networks',
+        defi: 'DeFi & Layer 2',
+        ai_pay: 'AI, Infra & Payments',
+        meme: 'Popular Meme Coins'
+    };
+
+    function getFilteredCoins(query, category) {
+        const q = (query || '').trim().toLowerCase();
+        if (q) {
+            const scored = [];
+            COINS.forEach(coin => {
+                const baseL = coin.base.toLowerCase();
+                const symL = coin.symbol.toLowerCase();
+                const nameL = coin.name.toLowerCase();
+                const catL = coin.category.toLowerCase();
+                const tagL = coin.tagline.toLowerCase();
+                const aliasL = (coin.aliases || '').toLowerCase();
+
+                let score = 0;
+                if (baseL === q || symL === q) score = 100;
+                else if (baseL.startsWith(q) || nameL.startsWith(q)) score = 80;
+                else if (symL.startsWith(q)) score = 70;
+                else if (nameL.includes(q) || baseL.includes(q)) score = 50;
+                else if (aliasL.includes(q) || catL.includes(q)) score = 35;
+                else if (tagL.includes(q)) score = 20;
+
+                if (score > 0) {
+                    if (coin.top) score += 2;
+                    scored.push({ coin, score });
+                }
+            });
+            scored.sort((a, b) => b.score - a.score);
+            return scored.map(s => s.coin);
+        }
+
+        if (category === 'top') {
+            return COINS.filter(c => c.top);
+        }
+        return COINS.filter(c => c.group === category);
+    }
+
+    function renderCoinList() {
+        if (!coinListEl) return;
+        const query = coinSearchInput ? coinSearchInput.value.trim() : '';
+        visibleCoinsList = getFilteredCoins(query, activeCoinCategory);
+
+        if (btnCoinSearchClear) {
+            btnCoinSearchClear.classList.toggle('hidden', query.length === 0);
+        }
+
+        // Keep category tabs visually dimmed when searching across all coins
+        if (coinCategoryTabs) {
+            coinCategoryTabs.querySelectorAll('.coin-cat-tab').forEach(tab => {
+                const isActive = !query && tab.dataset.category === activeCoinCategory;
+                tab.classList.toggle('active', isActive);
+                tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            });
+        }
+
+        if (coinListLabel) {
+            if (query) {
+                coinListLabel.textContent = `Search Results (${visibleCoinsList.length} of ${COINS.length})`;
+            } else {
+                coinListLabel.textContent = CATEGORY_LABELS[activeCoinCategory] || 'Coins';
+            }
+        }
+
+        if (coinFooterHint) {
+            if (query) {
+                coinFooterHint.textContent = 'Use ↑/↓ & Enter to switch • Esc to close';
+            } else if (activeCoinCategory === 'top') {
+                coinFooterHint.textContent = `Showing 6 curated coins • Type to search all ${COINS.length}`;
+            } else {
+                coinFooterHint.textContent = `Showing ${visibleCoinsList.length} in ${CATEGORY_LABELS[activeCoinCategory]} • Type to search all ${COINS.length}`;
+            }
+        }
+
+        if (visibleCoinsList.length === 0) {
+            coinListEl.innerHTML = `<div class="coin-empty-state">No coins found for "<strong>${query.replace(/[<>&"]/g, '')}</strong>".<br>Try BTC, ETH, SOL, LINK, PEPE, or "AI".</div>`;
+            coinFocusedIndex = -1;
+            return;
+        }
+
+        coinFocusedIndex = Math.min(coinFocusedIndex, visibleCoinsList.length - 1);
+
+        coinListEl.innerHTML = visibleCoinsList.map((coin, idx) => {
+            const isSelected = coin.symbol === activeCoin.symbol;
+            const isFocused = idx === coinFocusedIndex;
+            const cached = coinTickerCache[coin.symbol];
+            const displayPrice = cached ? '$' + formatPrice(cached.price, coin.precision) : (isSimulated ? '$' + formatPrice(coin.simPrice, coin.precision) : '');
+            const changePct = cached ? cached.changePct : null;
+            const changeClass = changePct === null ? 'neutral' : (changePct >= 0 ? 'positive' : 'negative');
+            const changeText = changePct === null ? (isSelected ? 'Active' : coin.category) : `${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%`;
+
+            return `
+                <button type="button" class="coin-option${isSelected ? ' active' : ''}${isFocused ? ' focused' : ''}" data-symbol="${coin.symbol}" role="option" aria-selected="${isSelected ? 'true' : 'false'}">
+                    <div class="coin-option-left">
+                        <span class="coin-option-avatar" style="--coin-color: ${coin.color};">${coin.base.slice(0, 4)}</span>
+                        <div class="coin-option-info">
+                            <div class="coin-option-top">
+                                <span class="coin-option-name">${coin.name}</span>
+                                <span class="coin-option-pair">${coin.symbol}</span>
+                                <span class="coin-option-cat">${coin.category}</span>
+                            </div>
+                            <span class="coin-option-desc">${coin.tagline}</span>
+                        </div>
+                    </div>
+                    <div class="coin-option-right">
+                        ${displayPrice ? `<span class="coin-option-price">${displayPrice}</span>` : ''}
+                        <span class="coin-option-change ${changeClass}">${changeText}</span>
+                    </div>
+                </button>
+            `;
+        }).join('');
+    }
+
+    function fetchCoinBatchTickers() {
+        if (isSimulated) return;
+        const now = Date.now();
+        if (now - lastTickerBatchFetch < 15000 && Object.keys(coinTickerCache).length > 5) {
+            return;
+        }
+        lastTickerBatchFetch = now;
+        const symbolsJson = encodeURIComponent(JSON.stringify(COINS.map(c => c.symbol)));
+        const url = `${getRestBase()}/api/v3/ticker/24hr?symbols=${symbolsJson}`;
+
+        fetch(url)
+            .then(res => {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
+            .then(items => {
+                if (!Array.isArray(items)) return;
+                items.forEach(item => {
+                    if (item && item.symbol) {
+                        coinTickerCache[item.symbol] = {
+                            price: parseFloat(item.lastPrice),
+                            changePct: parseFloat(item.priceChangePercent)
+                        };
+                    }
+                });
+                if (coinDropdown && !coinDropdown.classList.contains('hidden')) {
+                    renderCoinList();
+                }
+            })
+            .catch(() => {
+                // Silent fallback if REST is blocked or offline
+            });
+    }
+
+    function openCoinDropdown() {
+        if (!coinDropdown || !btnCoinSelector) return;
+        // Close sibling dropdowns if open
+        if (proxyDropdown) proxyDropdown.classList.add('hidden');
+        if (proxyToggleBtn) proxyToggleBtn.classList.remove('open');
+        if (aiDropdownMenu) aiDropdownMenu.classList.remove('show');
+        if (btnToggleAi) btnToggleAi.classList.remove('menu-open');
+
+        coinDropdown.classList.remove('hidden');
+        btnCoinSelector.classList.add('open');
+        btnCoinSelector.setAttribute('aria-expanded', 'true');
+        coinFocusedIndex = -1;
+        renderCoinList();
+        fetchCoinBatchTickers();
+
+        if (coinSearchInput) {
+            setTimeout(() => coinSearchInput.focus(), 10);
+        }
+    }
+
+    function closeCoinDropdown() {
+        if (!coinDropdown || !btnCoinSelector) return;
+        coinDropdown.classList.add('hidden');
+        btnCoinSelector.classList.remove('open');
+        btnCoinSelector.setAttribute('aria-expanded', 'false');
+        coinFocusedIndex = -1;
+    }
+
+    function switchCoin(symbol) {
+        const nextCoin = COINS.find(c => c.symbol === symbol);
+        if (!nextCoin) return;
+        closeCoinDropdown();
+
+        if (nextCoin.symbol === activeCoin.symbol) return;
+
+        activeCoin = nextCoin;
+        localStorage.setItem('satoshi_active_coin', activeCoin.symbol);
+
+        // Update card header, logo, page title, volume label
+        updateCoinHeaderUI();
+
+        // Reset price & 24h stat placeholders
+        lastPrice = null;
+        btcPriceEl.textContent = '--';
+        updatePriceDisplayFont('--');
+        btcChangeValEl.textContent = '--,--%';
+        btcChangeValEl.className = 'stat-val';
+        btcChangeUsdEl.textContent = '$--,--';
+        btcChangeUsdEl.className = 'stat-val';
+        btcHighEl.textContent = '$--,--';
+        btcLowEl.textContent = '$--,--';
+        btcVolumeEl.textContent = '--,--';
+        btcQVolumeEl.textContent = '$--,--';
+        tradesListEl.innerHTML = `<div class="trades-placeholder">Waiting for ${activeCoin.base} stream data...</div>`;
+
+        // Clear chart, S&R, Fib, and recreate series with coin's price precision
+        clearSrLevels();
+        clearFibonacci();
+        chartData.length = 0;
+        if (chart) {
+            setChartSeriesType();
+            if (activeSeries) activeSeries.setData([]);
+        }
+
+        // Update MACD price precision if initialized
+        if (macdChart && macdLineSeries && macdSignalSeries && macdHistSeries) {
+            const macdFormat = {
+                type: 'price',
+                precision: Math.max(2, getPricePrecision()),
+                minMove: getMinMove()
+            };
+            macdLineSeries.applyOptions({ priceFormat: macdFormat });
+            macdSignalSeries.applyOptions({ priceFormat: macdFormat });
+            macdHistSeries.applyOptions({ priceFormat: macdFormat });
+            macdLineSeries.setData([]);
+            macdSignalSeries.setData([]);
+            macdHistSeries.setData([]);
+        }
+        if (stochRsiChart && stochRsiKSeries && stochRsiDSeries) {
+            stochRsiKSeries.setData([]);
+            stochRsiDSeries.setData([]);
+        }
+
+        // Reconnect live feed or restart simulation for the newly selected coin
+        if (isSimulated) {
+            startSimulationMode();
+        } else {
+            if (ws) {
+                ws.onclose = null;
+                try { ws.close(); } catch (e) {}
+                ws = null;
+            }
+            if (connectTimeoutId) clearTimeout(connectTimeoutId);
+            if (wsReconnectTimeoutId) {
+                clearTimeout(wsReconnectTimeoutId);
+                wsReconnectTimeoutId = null;
+            }
+            hasConnectedOnce = false;
+            connectionAttempts = 0;
+            fetchBinanceKlines();
+            connectBinanceWS();
+        }
+
+        showChartToast(`Switched to ${activeCoin.name} (${activeCoin.base}/USDT)`);
+    }
+
+    if (btnCoinSelector && coinDropdown) {
+        btnCoinSelector.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (coinDropdown.classList.contains('hidden')) {
+                openCoinDropdown();
+            } else {
+                closeCoinDropdown();
+            }
+        });
+
+        coinDropdown.addEventListener('click', (e) => {
+            e.stopPropagation();
+        });
+
+        if (coinCategoryTabs) {
+            coinCategoryTabs.addEventListener('click', (e) => {
+                const tab = e.target.closest('.coin-cat-tab');
+                if (!tab) return;
+                activeCoinCategory = tab.dataset.category || 'top';
+                if (coinSearchInput && coinSearchInput.value) {
+                    coinSearchInput.value = '';
+                }
+                coinFocusedIndex = -1;
+                renderCoinList();
+            });
+        }
+
+        if (coinSearchInput) {
+            coinSearchInput.addEventListener('input', () => {
+                coinFocusedIndex = 0;
+                renderCoinList();
+            });
+
+            coinSearchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeCoinDropdown();
+                    return;
+                }
+                if (visibleCoinsList.length === 0) return;
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    coinFocusedIndex = (coinFocusedIndex + 1) % visibleCoinsList.length;
+                    renderCoinList();
+                    const focusedEl = coinListEl.querySelector('.coin-option.focused');
+                    if (focusedEl) focusedEl.scrollIntoView({ block: 'nearest' });
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    coinFocusedIndex = coinFocusedIndex <= 0 ? visibleCoinsList.length - 1 : coinFocusedIndex - 1;
+                    renderCoinList();
+                    const focusedEl = coinListEl.querySelector('.coin-option.focused');
+                    if (focusedEl) focusedEl.scrollIntoView({ block: 'nearest' });
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const target = visibleCoinsList[coinFocusedIndex >= 0 ? coinFocusedIndex : 0];
+                    if (target) switchCoin(target.symbol);
+                }
+            });
+        }
+
+        if (btnCoinSearchClear) {
+            btnCoinSearchClear.addEventListener('click', () => {
+                if (coinSearchInput) {
+                    coinSearchInput.value = '';
+                    coinSearchInput.focus();
+                }
+                coinFocusedIndex = -1;
+                renderCoinList();
+            });
+        }
+
+        if (coinListEl) {
+            coinListEl.addEventListener('click', (e) => {
+                const opt = e.target.closest('.coin-option');
+                if (!opt) return;
+                const sym = opt.dataset.symbol;
+                if (sym) switchCoin(sym);
+            });
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!btnCoinSelector.contains(e.target) && !coinDropdown.contains(e.target)) {
+                closeCoinDropdown();
+            }
+        });
+    }
+
+    // Initialize Coin UI, Chart, Timeframe Data, and Websocket
+    updateCoinHeaderUI();
     initChart();
     fetchBinanceKlines();
     connectBinanceWS();
