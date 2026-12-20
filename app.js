@@ -137,6 +137,10 @@ const init = () => {
         if (statVolumeLabelEl) {
             statVolumeLabelEl.textContent = `24h Volume (${activeCoin.base})`;
         }
+        const newsCoinLabelEl = document.getElementById('news-coin-tab-label');
+        if (newsCoinLabelEl) {
+            newsCoinLabelEl.textContent = `${activeCoin.base} News`;
+        }
     }
     
     // Fallback simulation variables
@@ -3128,6 +3132,9 @@ const init = () => {
         }
 
         showChartToast(`Switched to ${activeCoin.name} (${activeCoin.base}/USDT)`);
+        if (typeof onActiveCoinChangedForNews === 'function') {
+            onActiveCoinChangedForNews();
+        }
     }
 
     if (btnCoinSelector && coinDropdown) {
@@ -3214,6 +3221,560 @@ const init = () => {
         document.addEventListener('click', (e) => {
             if (!btnCoinSelector.contains(e.target) && !coinDropdown.contains(e.target)) {
                 closeCoinDropdown();
+            }
+        });
+    }
+
+    // --- Dedicated Market Intelligence & Macro/Coin News Engine ---
+    const btnNewsHub = document.getElementById('btn-news-hub');
+    const newsDrawerBackdrop = document.getElementById('news-drawer-backdrop');
+    const newsDrawer = document.getElementById('news-drawer');
+    const btnNewsClose = document.getElementById('btn-news-close');
+    const btnNewsRefresh = document.getElementById('btn-news-refresh');
+    const newsModeMacroBtn = document.getElementById('news-mode-macro');
+    const newsModeCoinBtn = document.getElementById('news-mode-coin');
+    const newsRegionBar = document.getElementById('news-region-bar');
+    const newsSearchInput = document.getElementById('news-search-input');
+    const btnNewsSearchClear = document.getElementById('btn-news-search-clear');
+    const btnNewsHighImpact = document.getElementById('btn-news-high-impact');
+    const newsTrustText = document.getElementById('news-trust-text');
+    const newsFeedList = document.getElementById('news-feed-list');
+    const newsUpdatedLabel = document.getElementById('news-updated-label');
+
+    let newsMode = 'macro';       // 'macro' | 'coin'
+    let newsRegion = 'all';       // 'all' | 'us' | 'china' | 'europe' | 'japan' | 'global'
+    let newsHighImpactOnly = false;
+    let newsFetchSeq = 0;
+    let currentNewsItems = [];
+    let filteredHypeCount = 0;
+    const newsMemoryCache = {};   // { cacheKey: { ts, items, hypeFiltered } }
+    const NEWS_CACHE_MS = 10 * 60 * 1000; // 10 minutes
+
+    // Strict Tier-1 institutional publisher whitelist
+    const TRUSTED_PUBLISHER_REGEX = /\b(reuters|bloomberg|financial times|ft\.com|wall street journal|wsj|cnbc|nikkei|south china morning post|scmp|bbc|federal reserve|ecb|european central bank|bank of japan|boj|bank of england|coindesk|the block|decrypt)\b/i;
+
+    // Strict Anti-Gorengan (anti-shill / anti-clickbait / anti-promo) filter
+    const ANTI_HYPE_REGEX = /\b(100x|1000x|50x|10x|moonshot|to the moon|next shiba|next doge|next pepe|presale|pre-sale|airdrop alert|sponsored|press release|partner content|paid post|advertorial|buy now|don't miss|hidden gem|millionaire|price prediction|could surge \d+%|skyrocket|explosive gains|memecoin to buy|best crypto to buy|top \d+ altcoins|top \d+ cryptos|giveaway|promo code|casino|betting|gambling|meme coin frenzy|get rich|parabolic rally)\b/i;
+
+    // High-impact macro & institutional market catalyst classifier
+    const HIGH_IMPACT_REGEX = /\b(interest rate|rate hike|rate cut|rates|fomc|federal reserve|powell|cpi|pce|inflation|deflation|gdp|payroll|nonfarm|unemployment|recession|pboc|people's bank of china|stimulus|yuan|renminbi|ecb|lagarde|eurozone|bank of japan|boj|ueda|yen|carry trade|bank of england|boe|tariff|tariffs|sanction|opec|oil price|crude|imf|treasury|bond yield|yields|liquidity|quantitative|etf|sec|cftc|regulation|lawsuit|approved|approval|liquidation|liquidations|hack|exploit|upgrade|mainnet|halving|bankruptcy|default|central bank|trade war)\b/i;
+
+    const TRUST_SUMMARY_BY_VIEW = {
+        all: 'Verified Tier-1: Federal Reserve, ECB, BoJ, BoE, Reuters, Bloomberg, FT, WSJ, CNBC, SCMP, BBC',
+        us: 'US Macro Verified: Federal Reserve (Official), CNBC Economy, Wall Street Journal Markets',
+        china: 'China Macro Verified: South China Morning Post, Reuters, Bloomberg, FT, CNBC, WSJ, Nikkei',
+        europe: 'Europe Macro Verified: European Central Bank (Official), Reuters, Bloomberg, FT, CNBC, WSJ',
+        japan: 'Japan Macro Verified: Bank of Japan (Official), Reuters, Bloomberg, Nikkei Asia, FT, CNBC',
+        global: 'Global Macro Verified: Bank of England (Official), BBC Business, Reuters, Bloomberg, FT, WSJ'
+    };
+
+    const MACRO_NEWS_FEEDS = {
+        us: [
+            { url: 'https://www.federalreserve.gov/feeds/press_all.xml', source: 'Federal Reserve', region: 'US', official: true },
+            { url: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258', source: 'CNBC', region: 'US', official: false },
+            { url: 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain', source: 'Wall Street Journal', region: 'US', official: false }
+        ],
+        china: [
+            { url: 'https://www.scmp.com/rss/92/feed', source: 'SCMP', region: 'China', official: false },
+            { url: 'https://news.google.com/rss/search?q=(PBOC+OR+%22China+economy%22+OR+%22China+GDP%22+OR+%22China+stimulus%22+OR+yuan)+(site:reuters.com+OR+site:bloomberg.com+OR+site:ft.com+OR+site:cnbc.com+OR+site:wsj.com+OR+site:asia.nikkei.com)+when:14d&hl=en-US&gl=US&ceid=US:en', source: 'Tier-1 Wire', region: 'China', parsePublisher: true }
+        ],
+        europe: [
+            { url: 'https://www.ecb.europa.eu/rss/press.html', source: 'ECB', region: 'Europe', official: true },
+            { url: 'https://news.google.com/rss/search?q=(ECB+OR+Eurozone+OR+%22European+Central+Bank%22+OR+%22Europe+inflation%22+OR+%22EU+economy%22)+(site:reuters.com+OR+site:bloomberg.com+OR+site:ft.com+OR+site:cnbc.com+OR+site:wsj.com)+when:14d&hl=en-US&gl=US&ceid=US:en', source: 'Tier-1 Wire', region: 'Europe', parsePublisher: true }
+        ],
+        japan: [
+            { url: 'https://www.boj.or.jp/en/rss/whatsnew.xml', source: 'Bank of Japan', region: 'Japan', official: true },
+            { url: 'https://news.google.com/rss/search?q=(%22Bank+of+Japan%22+OR+BOJ+OR+%22Japan+inflation%22+OR+Yen+OR+Nikkei)+(site:reuters.com+OR+site:bloomberg.com+OR+site:ft.com+OR+site:cnbc.com+OR+site:wsj.com+OR+site:asia.nikkei.com)+when:14d&hl=en-US&gl=US&ceid=US:en', source: 'Tier-1 Wire', region: 'Japan', parsePublisher: true }
+        ],
+        global: [
+            { url: 'https://www.bankofengland.co.uk/rss/news', source: 'Bank of England', region: 'Global', official: true },
+            { url: 'https://feeds.bbci.co.uk/news/business/rss.xml', source: 'BBC Business', region: 'Global', official: false },
+            { url: 'https://news.google.com/rss/search?q=(IMF+OR+OPEC+OR+%22Bank+of+England%22+OR+%22global+economy%22+OR+tariff+OR+%22central+bank%22+OR+%22oil+prices%22)+(site:reuters.com+OR+site:bloomberg.com+OR+site:ft.com+OR+site:cnbc.com+OR+site:wsj.com+OR+site:bbc.com)+when:7d&hl=en-US&gl=US&ceid=US:en', source: 'Tier-1 Wire', region: 'Global', parsePublisher: true }
+        ],
+        // Curated high-signal blend across all 5 macro regions (kept to 5 feeds for speed & low rate-limit usage)
+        all: [
+            { url: 'https://www.federalreserve.gov/feeds/press_all.xml', source: 'Federal Reserve', region: 'US', official: true },
+            { url: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258', source: 'CNBC', region: 'US', official: false },
+            { url: 'https://news.google.com/rss/search?q=(PBOC+OR+%22China+economy%22+OR+%22China+stimulus%22+OR+yuan)+(site:reuters.com+OR+site:bloomberg.com+OR+site:ft.com+OR+site:cnbc.com+OR+site:wsj.com)+when:14d&hl=en-US&gl=US&ceid=US:en', source: 'Tier-1 Wire', region: 'China', parsePublisher: true },
+            { url: 'https://www.ecb.europa.eu/rss/press.html', source: 'ECB', region: 'Europe', official: true },
+            { url: 'https://news.google.com/rss/search?q=(%22Bank+of+Japan%22+OR+BOJ+OR+Yen)+(site:reuters.com+OR+site:bloomberg.com+OR+site:ft.com+OR+site:cnbc.com)+when:14d&hl=en-US&gl=US&ceid=US:en', source: 'Tier-1 Wire', region: 'Japan', parsePublisher: true },
+            { url: 'https://news.google.com/rss/search?q=(IMF+OR+OPEC+OR+%22Bank+of+England%22+OR+tariff+OR+%22global+economy%22)+(site:reuters.com+OR+site:bloomberg.com+OR+site:ft.com+OR+site:cnbc.com)+when:7d&hl=en-US&gl=US&ceid=US:en', source: 'Tier-1 Wire', region: 'Global', parsePublisher: true }
+        ]
+    };
+
+    function getCoinNewsFeeds(coin) {
+        const coinQuery = `("${coin.name}" OR ${coin.base}) (crypto OR blockchain OR token OR ETF OR market OR network) (site:coindesk.com OR site:theblock.co OR site:decrypt.co OR site:reuters.com OR site:bloomberg.com OR site:cnbc.com OR site:ft.com OR site:wsj.com) when:14d`;
+        return [
+            {
+                url: `https://news.google.com/rss/search?q=${encodeURIComponent(coinQuery)}&hl=en-US&gl=US&ceid=US:en`,
+                source: 'Tier-1 Wire',
+                region: coin.base,
+                parsePublisher: true,
+                coinTargeted: true
+            },
+            {
+                url: 'https://www.coindesk.com/arc/outboundfeeds/rss/',
+                source: 'CoinDesk',
+                region: coin.base,
+                filterByCoin: coin
+            },
+            {
+                url: 'https://www.theblock.co/rss.xml',
+                source: 'The Block',
+                region: coin.base,
+                filterByCoin: coin
+            }
+        ];
+    }
+
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function stripHtmlToText(html) {
+        if (!html) return '';
+        const tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        return (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function sanitizeExternalUrl(url) {
+        const s = String(url || '').trim();
+        if (s.startsWith('https://') || s.startsWith('http://')) return s;
+        return '#';
+    }
+
+    function formatRelativeNewsTime(tsMs) {
+        if (!tsMs || !Number.isFinite(tsMs)) return 'Recent';
+        const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
+        if (diffSec < 60) return 'Just now';
+        const mins = Math.floor(diffSec / 60);
+        if (mins < 60) return `${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `${hrs}h ago`;
+        const days = Math.floor(hrs / 24);
+        if (days < 14) return `${days}d ago`;
+        return new Date(tsMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function matchesCoinKeywords(text, coin) {
+        if (!coin) return true;
+        const lower = text.toLowerCase();
+        const terms = [coin.name.toLowerCase(), coin.base.toLowerCase()];
+        if (coin.base === 'POL') terms.push('matic', 'polygon');
+        if (coin.base === 'XRP') terms.push('ripple');
+        if (coin.base === 'TON') terms.push('toncoin');
+        return terms.some(term => {
+            if (term.length <= 3) {
+                const re = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+                return re.test(text);
+            }
+            return lower.includes(term);
+        });
+    }
+
+    async function fetchSingleRssFeed(feedCfg) {
+        const encoded = encodeURIComponent(feedCfg.url);
+        const endpoints = [];
+        if (activeProxyKey === 'local') {
+            endpoints.push(`http://localhost:8080/api/news?rss_url=${encoded}`);
+        }
+        endpoints.push(`https://api.rss2json.com/v1/api.json?rss_url=${encoded}`);
+
+        for (const ep of endpoints) {
+            try {
+                const res = await fetch(ep);
+                if (!res.ok) continue;
+                const data = await res.json();
+                if (data && data.status === 'ok' && Array.isArray(data.items)) {
+                    return data.items;
+                }
+            } catch (e) {
+                // Try fallback endpoint
+            }
+        }
+        return [];
+    }
+
+    function normalizeAndFilterFeedItems(rawItems, feedCfg) {
+        const accepted = [];
+        let hypeBlocked = 0;
+
+        rawItems.forEach(item => {
+            let title = stripHtmlToText(item.title || '');
+            if (!title || title.length < 12) return;
+
+            let source = feedCfg.source;
+            if (feedCfg.parsePublisher) {
+                const dashIdx = title.lastIndexOf(' - ');
+                if (dashIdx > 10) {
+                    const parsedPub = title.slice(dashIdx + 3).trim();
+                    title = title.slice(0, dashIdx).trim();
+                    source = parsedPub.replace(/\.com$/i, '');
+                }
+                // Enforce strict Tier-1 publisher whitelist on aggregated results
+                if (!TRUSTED_PUBLISHER_REGEX.test(source)) {
+                    hypeBlocked++;
+                    return;
+                }
+            }
+
+            let excerpt = stripHtmlToText(item.description || '');
+            // Google News descriptions often repeat the exact headline + publisher
+            if (excerpt.toLowerCase().startsWith(title.slice(0, 35).toLowerCase())) {
+                excerpt = '';
+            }
+            if (excerpt.length > 180) {
+                excerpt = excerpt.slice(0, 177).trim() + '...';
+            }
+
+            const combinedText = `${title} ${excerpt}`;
+
+            // Strict Anti-Gorengan Filter
+            if (ANTI_HYPE_REGEX.test(combinedText)) {
+                hypeBlocked++;
+                return;
+            }
+
+            // If filtering general Tier-1 crypto feeds by active coin
+            if (feedCfg.filterByCoin && !matchesCoinKeywords(combinedText, feedCfg.filterByCoin)) {
+                return;
+            }
+
+            const pubMs = Date.parse(item.pubDate || '') || Date.now();
+            const isHighImpact = HIGH_IMPACT_REGEX.test(combinedText);
+            const impactLevel = feedCfg.official ? 'official' : (isHighImpact ? 'high' : 'market');
+
+            accepted.push({
+                title,
+                excerpt,
+                link: sanitizeExternalUrl(item.link),
+                source,
+                region: feedCfg.region,
+                pubMs,
+                impact: impactLevel,
+                official: !!feedCfg.official
+            });
+        });
+
+        return { accepted, hypeBlocked };
+    }
+
+    function deduplicateAndSortNews(items) {
+        const seen = new Set();
+        const unique = [];
+        items.sort((a, b) => b.pubMs - a.pubMs);
+
+        for (const item of items) {
+            const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 48);
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            unique.push(item);
+        }
+        return unique;
+    }
+
+    function getNewsCacheKey() {
+        return newsMode === 'macro' ? `macro:${newsRegion}` : `coin:${activeCoin.symbol}`;
+    }
+
+    function readNewsCache(cacheKey) {
+        const mem = newsMemoryCache[cacheKey];
+        if (mem && (Date.now() - mem.ts) < NEWS_CACHE_MS) {
+            return mem;
+        }
+        try {
+            const raw = sessionStorage.getItem(`satoshi_news_${cacheKey}`);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && (Date.now() - parsed.ts) < NEWS_CACHE_MS) {
+                    newsMemoryCache[cacheKey] = parsed;
+                    return parsed;
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function writeNewsCache(cacheKey, payload) {
+        newsMemoryCache[cacheKey] = payload;
+        try {
+            sessionStorage.setItem(`satoshi_news_${cacheKey}`, JSON.stringify(payload));
+        } catch (e) {}
+    }
+
+    function renderNewsFeed() {
+        if (!newsFeedList) return;
+        const query = newsSearchInput ? newsSearchInput.value.trim().toLowerCase() : '';
+        if (btnNewsSearchClear) {
+            btnNewsSearchClear.classList.toggle('hidden', query.length === 0);
+        }
+
+        let list = currentNewsItems.slice();
+        if (newsHighImpactOnly) {
+            list = list.filter(it => it.impact === 'high' || it.impact === 'official');
+        }
+        if (query) {
+            list = list.filter(it =>
+                it.title.toLowerCase().includes(query) ||
+                it.excerpt.toLowerCase().includes(query) ||
+                it.source.toLowerCase().includes(query) ||
+                it.region.toLowerCase().includes(query)
+            );
+        }
+
+        if (newsTrustText) {
+            const baseTrust = newsMode === 'macro'
+                ? (TRUST_SUMMARY_BY_VIEW[newsRegion] || TRUST_SUMMARY_BY_VIEW.all)
+                : `${activeCoin.name} (${activeCoin.base}) Verified: CoinDesk, The Block, Decrypt, Reuters, Bloomberg, FT, CNBC`;
+            newsTrustText.textContent = filteredHypeCount > 0
+                ? `${baseTrust} • ${filteredHypeCount} noise/hype filtered`
+                : baseTrust;
+        }
+
+        if (list.length === 0) {
+            const msg = query || newsHighImpactOnly
+                ? 'No verified headlines match your current filter. Try clearing the search or toggling High Impact off.'
+                : `No recent verified Tier-1 articles found for ${newsMode === 'coin' ? activeCoin.name : newsRegion.toUpperCase()} right now. Try clicking Refresh.`;
+            newsFeedList.innerHTML = `<div class="news-state-box"><span>${escapeHtml(msg)}</span></div>`;
+            return;
+        }
+
+        newsFeedList.innerHTML = list.map(item => {
+            const impactLabel = item.impact === 'official' ? 'Official' : (item.impact === 'high' ? 'High Impact' : 'Market');
+            const cardImpactClass = item.impact === 'official' ? ' impact-official' : (item.impact === 'high' ? ' impact-high' : '');
+
+            return `
+                <a class="news-card${cardImpactClass}" href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">
+                    <div class="news-card-meta">
+                        <div class="news-badges-left">
+                            <span class="news-region-badge">${escapeHtml(item.region)}</span>
+                            <span class="news-impact-badge ${item.impact}">${impactLabel}</span>
+                            <span class="news-source-badge">${escapeHtml(item.source)}</span>
+                        </div>
+                        <span class="news-time-label">${escapeHtml(formatRelativeNewsTime(item.pubMs))}</span>
+                    </div>
+                    <div class="news-card-title">${escapeHtml(item.title)}</div>
+                    ${item.excerpt ? `<div class="news-card-excerpt">${escapeHtml(item.excerpt)}</div>` : ''}
+                    <div class="news-card-foot">
+                        <span>Verified Tier-1 Source</span>
+                        <span class="news-read-link">Read original &rarr;</span>
+                    </div>
+                </a>
+            `;
+        }).join('');
+    }
+
+    async function loadNewsForCurrentView(forceRefresh = false) {
+        if (!newsFeedList) return;
+        const cacheKey = getNewsCacheKey();
+
+        if (!forceRefresh) {
+            const cached = readNewsCache(cacheKey);
+            if (cached) {
+                currentNewsItems = cached.items;
+                filteredHypeCount = cached.hypeFiltered || 0;
+                if (newsUpdatedLabel) {
+                    newsUpdatedLabel.textContent = `Updated: ${new Date(cached.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+                }
+                renderNewsFeed();
+                return;
+            }
+        }
+
+        const reqSeq = ++newsFetchSeq;
+        if (btnNewsRefresh) btnNewsRefresh.classList.add('spinning');
+        newsFeedList.innerHTML = `
+            <div class="news-state-box">
+                <span class="news-spinner"></span>
+                <span>Fetching verified ${newsMode === 'coin' ? activeCoin.base : newsRegion.toUpperCase()} headlines...</span>
+            </div>
+        `;
+
+        const feeds = newsMode === 'macro'
+            ? (MACRO_NEWS_FEEDS[newsRegion] || MACRO_NEWS_FEEDS.all)
+            : getCoinNewsFeeds(activeCoin);
+
+        try {
+            const results = await Promise.all(feeds.map(async feedCfg => {
+                const rawItems = await fetchSingleRssFeed(feedCfg);
+                return normalizeAndFilterFeedItems(rawItems, feedCfg);
+            }));
+
+            if (reqSeq !== newsFetchSeq) return;
+
+            let merged = [];
+            let totalHypeBlocked = 0;
+            results.forEach(r => {
+                merged = merged.concat(r.accepted);
+                totalHypeBlocked += r.hypeBlocked;
+            });
+
+            const finalItems = deduplicateAndSortNews(merged).slice(0, 40);
+            const nowTs = Date.now();
+            currentNewsItems = finalItems;
+            filteredHypeCount = totalHypeBlocked;
+
+            if (finalItems.length > 0) {
+                writeNewsCache(cacheKey, { ts: nowTs, items: finalItems, hypeFiltered: totalHypeBlocked });
+            }
+            if (newsUpdatedLabel) {
+                newsUpdatedLabel.textContent = `Updated: ${new Date(nowTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+            }
+            renderNewsFeed();
+        } catch (err) {
+            if (reqSeq !== newsFetchSeq) return;
+            newsFeedList.innerHTML = `<div class="news-state-box"><span>Unable to reach verified news feeds right now. Check your network connection or try Refresh.</span></div>`;
+        } finally {
+            if (reqSeq === newsFetchSeq && btnNewsRefresh) {
+                btnNewsRefresh.classList.remove('spinning');
+            }
+        }
+    }
+
+    function syncNewsTabsUI() {
+        if (newsModeMacroBtn) {
+            const isMacro = newsMode === 'macro';
+            newsModeMacroBtn.classList.toggle('active', isMacro);
+            newsModeMacroBtn.setAttribute('aria-selected', isMacro ? 'true' : 'false');
+        }
+        if (newsModeCoinBtn) {
+            const isCoin = newsMode === 'coin';
+            newsModeCoinBtn.classList.toggle('active', isCoin);
+            newsModeCoinBtn.setAttribute('aria-selected', isCoin ? 'true' : 'false');
+        }
+        if (newsRegionBar) {
+            newsRegionBar.classList.toggle('hidden', newsMode !== 'macro');
+            newsRegionBar.querySelectorAll('.news-region-chip').forEach(chip => {
+                const active = chip.dataset.region === newsRegion;
+                chip.classList.toggle('active', active);
+                chip.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+        }
+    }
+
+    function openNewsDrawer() {
+        if (!newsDrawer || !newsDrawerBackdrop) return;
+        closeCoinDropdown();
+        if (proxyDropdown) proxyDropdown.classList.add('hidden');
+        if (proxyToggleBtn) proxyToggleBtn.classList.remove('open');
+        if (aiDropdownMenu) aiDropdownMenu.classList.remove('show');
+        if (btnToggleAi) btnToggleAi.classList.remove('menu-open');
+
+        newsDrawerBackdrop.classList.remove('hidden');
+        newsDrawer.classList.remove('hidden');
+        if (btnNewsHub) btnNewsHub.classList.add('active');
+        document.body.style.overflow = 'hidden';
+
+        requestAnimationFrame(() => {
+            newsDrawerBackdrop.classList.add('open');
+            newsDrawer.classList.add('open');
+        });
+
+        syncNewsTabsUI();
+        loadNewsForCurrentView(false);
+    }
+
+    function closeNewsDrawer() {
+        if (!newsDrawer || !newsDrawerBackdrop) return;
+        newsDrawerBackdrop.classList.remove('open');
+        newsDrawer.classList.remove('open');
+        if (btnNewsHub) btnNewsHub.classList.remove('active');
+        document.body.style.overflow = '';
+
+        setTimeout(() => {
+            if (!newsDrawer.classList.contains('open')) {
+                newsDrawer.classList.add('hidden');
+                newsDrawerBackdrop.classList.add('hidden');
+            }
+        }, 260);
+    }
+
+    function onActiveCoinChangedForNews() {
+        if (newsDrawer && newsDrawer.classList.contains('open') && newsMode === 'coin') {
+            loadNewsForCurrentView(false);
+        }
+    }
+
+    if (btnNewsHub && newsDrawer) {
+        btnNewsHub.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (newsDrawer.classList.contains('open')) {
+                closeNewsDrawer();
+            } else {
+                openNewsDrawer();
+            }
+        });
+
+        if (btnNewsClose) {
+            btnNewsClose.addEventListener('click', closeNewsDrawer);
+        }
+        if (newsDrawerBackdrop) {
+            newsDrawerBackdrop.addEventListener('click', closeNewsDrawer);
+        }
+        if (btnNewsRefresh) {
+            btnNewsRefresh.addEventListener('click', () => loadNewsForCurrentView(true));
+        }
+
+        if (newsModeMacroBtn) {
+            newsModeMacroBtn.addEventListener('click', () => {
+                if (newsMode === 'macro') return;
+                newsMode = 'macro';
+                syncNewsTabsUI();
+                loadNewsForCurrentView(false);
+            });
+        }
+        if (newsModeCoinBtn) {
+            newsModeCoinBtn.addEventListener('click', () => {
+                if (newsMode === 'coin') return;
+                newsMode = 'coin';
+                syncNewsTabsUI();
+                loadNewsForCurrentView(false);
+            });
+        }
+
+        if (newsRegionBar) {
+            newsRegionBar.addEventListener('click', (e) => {
+                const chip = e.target.closest('.news-region-chip');
+                if (!chip) return;
+                const nextRegion = chip.dataset.region || 'all';
+                if (nextRegion === newsRegion && newsMode === 'macro') return;
+                newsMode = 'macro';
+                newsRegion = nextRegion;
+                syncNewsTabsUI();
+                loadNewsForCurrentView(false);
+            });
+        }
+
+        if (newsSearchInput) {
+            newsSearchInput.addEventListener('input', renderNewsFeed);
+        }
+        if (btnNewsSearchClear) {
+            btnNewsSearchClear.addEventListener('click', () => {
+                if (newsSearchInput) {
+                    newsSearchInput.value = '';
+                    newsSearchInput.focus();
+                }
+                renderNewsFeed();
+            });
+        }
+        if (btnNewsHighImpact) {
+            btnNewsHighImpact.addEventListener('click', () => {
+                newsHighImpactOnly = !newsHighImpactOnly;
+                btnNewsHighImpact.classList.toggle('active', newsHighImpactOnly);
+                btnNewsHighImpact.setAttribute('aria-pressed', newsHighImpactOnly ? 'true' : 'false');
+                renderNewsFeed();
+            });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && newsDrawer.classList.contains('open')) {
+                closeNewsDrawer();
             }
         });
     }

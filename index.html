@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0a0e17">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Binance BTC Real-Time Tracker</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,6 +30,11 @@
             </div>
             
             <div class="connection-status-container">
+                <button type="button" id="btn-news-hub" class="btn-news-hub" title="Verified Macro & Coin News">
+                    <i data-lucide="newspaper" class="icon-btn"></i>
+                    <span>Market News</span>
+                    <span class="news-live-dot" aria-hidden="true"></span>
+                </button>
                 <a href="olymptrade.html" class="btn-olymptrade">
                     <i data-lucide="external-link" class="icon-btn"></i>
                     <span>Olymp Trade</span>
@@ -442,9 +449,9 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="chart-wrapper" style="position: relative; flex: 1; min-height: 350px; display: flex; flex-direction: column; gap: 8px;">
+                        <div class="chart-wrapper">
                             <div id="chart-toast-container" class="chart-toast-container"></div>
-                            <div id="chart-container" class="chart-container" style="position: relative; flex: 1;"></div>
+                            <div id="chart-container" class="chart-container"></div>
                             <div id="macd-container" class="macd-container hidden"></div>
                             <div id="stoch-rsi-container" class="stoch-rsi-container hidden"></div>
                         </div>
@@ -484,6 +491,85 @@
             <span id="latency-val">Latency: -- ms</span>
         </footer>
     </div>
+
+    <!-- Dedicated Market Intelligence & News Drawer -->
+    <div id="news-drawer-backdrop" class="news-drawer-backdrop hidden" aria-hidden="true"></div>
+    <aside id="news-drawer" class="news-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="news-drawer-title">
+        <div class="news-drawer-header">
+            <div class="news-drawer-title-group">
+                <div class="news-drawer-icon">
+                    <i data-lucide="globe-2"></i>
+                </div>
+                <div>
+                    <h2 id="news-drawer-title">Macro &amp; Market News</h2>
+                    <p class="news-drawer-subtitle">Tier-1 Verified Sources • Anti-Hype Filtered</p>
+                </div>
+            </div>
+            <div class="news-drawer-header-actions">
+                <button type="button" id="btn-news-refresh" class="news-icon-btn" title="Refresh news">
+                    <i data-lucide="refresh-cw"></i>
+                </button>
+                <button type="button" id="btn-news-close" class="news-icon-btn" title="Close news menu" aria-label="Close">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Primary Mode Switch: Macro Economy vs Active Coin -->
+        <div class="news-mode-bar" role="tablist" aria-label="News category">
+            <button type="button" id="news-mode-macro" class="news-mode-btn active" data-mode="macro" role="tab" aria-selected="true">
+                <i data-lucide="landmark" class="news-tab-icon"></i>
+                <span>Macro Economy</span>
+            </button>
+            <button type="button" id="news-mode-coin" class="news-mode-btn" data-mode="coin" role="tab" aria-selected="false">
+                <i data-lucide="coins" class="news-tab-icon"></i>
+                <span id="news-coin-tab-label">BTC News</span>
+            </button>
+        </div>
+
+        <!-- Macro Region Filter Chips (US, China, Europe, Japan, Global) -->
+        <div id="news-region-bar" class="news-region-bar" role="tablist" aria-label="Macroeconomic regions">
+            <button type="button" class="news-region-chip active" data-region="all" role="tab" aria-selected="true">All Macro</button>
+            <button type="button" class="news-region-chip" data-region="us" role="tab" aria-selected="false">US</button>
+            <button type="button" class="news-region-chip" data-region="china" role="tab" aria-selected="false">China</button>
+            <button type="button" class="news-region-chip" data-region="europe" role="tab" aria-selected="false">Europe</button>
+            <button type="button" class="news-region-chip" data-region="japan" role="tab" aria-selected="false">Japan</button>
+            <button type="button" class="news-region-chip" data-region="global" role="tab" aria-selected="false">Global</button>
+        </div>
+
+        <!-- Search & High-Impact Filter Toolbar -->
+        <div class="news-toolbar">
+            <div class="news-search-wrap">
+                <i data-lucide="search" class="news-search-icon"></i>
+                <input type="text" id="news-search-input" class="news-search-input" placeholder="Filter headlines (Fed, CPI, PBOC, BoJ, ETF...)" autocomplete="off" spellcheck="false" aria-label="Filter news headlines">
+                <button type="button" id="btn-news-search-clear" class="coin-search-clear hidden" aria-label="Clear filter">&times;</button>
+            </div>
+            <button type="button" id="btn-news-high-impact" class="news-impact-toggle" aria-pressed="false" title="Show only high-impact central bank, macro data & major market news">
+                <i data-lucide="zap" class="news-impact-icon"></i>
+                <span>High Impact</span>
+            </button>
+        </div>
+
+        <!-- Verified Source & Anti-Hype Status Bar -->
+        <div id="news-trust-bar" class="news-trust-bar">
+            <i data-lucide="shield-check" class="news-trust-icon"></i>
+            <span id="news-trust-text">Verified: Fed, ECB, BoJ, BoE, Reuters, Bloomberg, FT, WSJ, CNBC, CoinDesk</span>
+        </div>
+
+        <!-- News Feed Container -->
+        <div id="news-feed-list" class="news-feed-list" aria-live="polite">
+            <div class="news-state-box">
+                <span class="news-spinner"></span>
+                <span>Loading verified market news...</span>
+            </div>
+        </div>
+
+        <div class="news-drawer-footer">
+            <span id="news-updated-label">Updated: --</span>
+            <span class="footer-divider">•</span>
+            <span>No sponsored / pump / hype content</span>
+        </div>
+    </aside>
 
     <!-- App Logic -->
     <script src="app.js"></script>
