@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "SatoshiStream Olymp Trade Linker",
+  "version": "1.0",
+  "description": "Bypasses X-Frame-Options to embed and control Olymp Trade from SatoshiStream.",
+  "permissions": [
+    "declarativeNetRequest",
+    "activeTab",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "*://olymptrade.com/*",
+    "*://*.olymptrade.com/*"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [{
+      "id": "ruleset_1",
+      "enabled": true,
+      "path": "rules.json"
+    }]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost:8000/*"],
+      "js": ["content-localhost.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": ["https://olymptrade.com/*", "https://*.olymptrade.com/*"],
+      "js": ["content-olymptrade.js"],
+      "run_at": "document_end",
+      "all_frames": true
+    }
+  ]
+}

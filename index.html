@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binance BTC Real-Time Tracker</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Style Sheet -->
+    <link rel="stylesheet" href="style.css">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- TradingView Lightweight Charts -->
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-logo">
+                <div class="logo-icon">BTC</div>
+                <div class="logo-text">
+                    <h1>SatoshiStream</h1>
+                    <p>Real-Time Binance Ticker</p>
+                </div>
+            </div>
+            
+            <div class="connection-status-container">
+                <a href="olymptrade.html" class="btn-olymptrade">
+                    <i data-lucide="external-link" class="icon-btn"></i>
+                    <span>Olymp Trade</span>
+                </a>
+                <div class="proxy-selector-wrapper">
+                    <button id="btn-proxy-toggle" class="btn-proxy-toggle" title="Switch Binance endpoint for blocked regions">
+                        <i data-lucide="globe" class="icon-btn"></i>
+                        <span id="proxy-label">Direct</span>
+                        <i data-lucide="chevron-down" class="icon-chevron"></i>
+                    </button>
+                    <div id="proxy-dropdown" class="proxy-dropdown hidden">
+                        <div class="proxy-dropdown-header">Binance Endpoint</div>
+                        <button class="proxy-option" data-proxy="direct">
+                            <span class="proxy-option-name">Direct</span>
+                            <span class="proxy-option-desc">api.binance.com (Default)</span>
+                        </button>
+                        <button class="proxy-option" data-proxy="mirror1">
+                            <span class="proxy-option-name">Mirror 1</span>
+                            <span class="proxy-option-desc">api1.binance.com</span>
+                        </button>
+                        <button class="proxy-option" data-proxy="mirror2">
+                            <span class="proxy-option-name">Mirror 2</span>
+                            <span class="proxy-option-desc">api2.binance.com</span>
+                        </button>
+                        <button class="proxy-option" data-proxy="mirror3">
+                            <span class="proxy-option-name">Mirror 3</span>
+                            <span class="proxy-option-desc">api3.binance.com</span>
+                        </button>
+                        <button class="proxy-option" data-proxy="mirror4">
+                            <span class="proxy-option-name">Mirror 4</span>
+                            <span class="proxy-option-desc">api4.binance.com</span>
+                        </button>
+                        <button class="proxy-option" data-proxy="testnet">
+                            <span class="proxy-option-name">Testnet</span>
+                            <span class="proxy-option-desc">testnet.binance.vision</span>
+                        </button>
+                        <div class="proxy-divider"></div>
+                        <button class="proxy-option" data-proxy="local">
+                            <span class="proxy-option-name">🖥 Local Proxy</span>
+                            <span class="proxy-option-desc">localhost:8080 (proxy_server.py)</span>
+                        </button>
+                        <button class="proxy-option" data-proxy="custom" id="proxy-option-custom">
+                            <span class="proxy-option-name">⚙ Custom URL</span>
+                            <span class="proxy-option-desc">Enter your own proxy</span>
+                        </button>
+                        <div id="custom-proxy-input-row" class="custom-proxy-input-row hidden">
+                            <input type="text" id="custom-proxy-url" class="custom-proxy-input"
+                                   placeholder="https://my-proxy.example.com"
+                                   spellcheck="false" autocomplete="off">
+                            <button id="btn-apply-custom-proxy" class="btn-apply-proxy" title="Apply">✓</button>
+                        </div>
+                        <div class="proxy-dropdown-footer">
+                            <i data-lucide="info" style="width:12px;height:12px;flex-shrink:0;"></i>
+                            <span>Run <code>python proxy_server.py</code> for local proxy</span>
+                        </div>
+                    </div>
+                </div>
+                <button id="btn-toggle-live" class="btn-toggle-live">
+                    <i data-lucide="wifi" class="icon-btn"></i>
+                    <span id="btn-toggle-text">Switch to Live</span>
+                </button>
+                <div id="status-badge" class="status-badge disconnected">
+                    <span class="status-dot"></span>
+                    <span id="status-text">Disconnected</span>
+                </div>
+                <div class="session-timer" id="session-timer">00:00:00</div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Layout -->
+        <main class="dashboard-grid">
+            
+            <!-- Left Panel: Price Card and Ticker Stats -->
+            <div class="panel-left">
+                <!-- Price Widget -->
+                <div class="card price-card" id="price-card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <i data-lucide="coins" class="icon-primary"></i>
+                            <span>Bitcoin / US Dollar</span>
+                        </div>
+                        <span class="symbol-badge">BTCUSDT</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="price-display-container">
+                            <span class="currency-symbol">$</span>
+                            <span id="btc-price" class="price-value">--.---,--</span>
+                            <span id="price-arrow" class="price-arrow"></span>
+                        </div>
+                        
+                        <div class="price-stats-row">
+                            <div class="stat-item">
+                                <span class="stat-label">24h Change</span>
+                                <span id="btc-change-val" class="stat-val">--,---%</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">24h Change ($)</span>
+                                <span id="btc-change-usd" class="stat-val">$--,--</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 24h Extra Stats Widget -->
+                <div class="card stats-card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <i data-lucide="bar-chart-3" class="icon-primary"></i>
+                            <span>24 Hour Market Stats</span>
+                        </div>
+                    </div>
+                    <div class="card-body stats-list-container">
+                        <div class="market-stat-row">
+                            <div class="stat-row-left">
+                                <i data-lucide="trending-up" class="stat-icon green"></i>
+                                <span class="stat-row-label">24h High</span>
+                            </div>
+                            <span id="btc-high" class="stat-row-val">$--,--</span>
+                        </div>
+                        <div class="market-stat-row">
+                            <div class="stat-row-left">
+                                <i data-lucide="trending-down" class="stat-icon red"></i>
+                                <span class="stat-row-label">24h Low</span>
+                            </div>
+                            <span id="btc-low" class="stat-row-val">$--,--</span>
+                        </div>
+                        <div class="market-stat-row">
+                            <div class="stat-row-left">
+                                <i data-lucide="coins" class="stat-icon indigo"></i>
+                                <span class="stat-row-label">24h Volume (BTC)</span>
+                            </div>
+                            <span id="btc-volume" class="stat-row-val">--,--</span>
+                        </div>
+                        <div class="market-stat-row">
+                            <div class="stat-row-left">
+                                <i data-lucide="dollar-sign" class="stat-icon amber"></i>
+                                <span class="stat-row-label">24h Volume (USDT)</span>
+                            </div>
+                            <span id="btc-qvolume" class="stat-row-val">$--,--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Middle Panel: Price Chart -->
+            <div class="panel-middle">
+                <div class="card chart-card">
+                    <div class="card-header chart-header">
+                        <div class="card-title">
+                            <i data-lucide="line-chart" class="icon-primary"></i>
+                            <span>Live Price Trend</span>
+                        </div>
+                        <div class="chart-controls">
+                            <div class="ai-trend-pill hidden" id="ai-trend-pill">
+                                <i data-lucide="minus" class="trend-pill-icon"></i>
+                                <span id="ai-trend-pill-text">AI: Sideways</span>
+                            </div>
+                            <div class="dropdown-ai-container">
+                                <button id="btn-toggle-ai" class="btn-toggle-ai">
+                                    <i data-lucide="brain" class="icon-ai"></i>
+                                    <span>AI Analysis</span>
+                                    <i data-lucide="chevron-down" class="icon-chevron"></i>
+                                </button>
+                                <div id="ai-dropdown-menu" class="ai-dropdown-menu">
+                                    <div class="dropdown-trend-status" id="dropdown-trend-status">
+                                        <div class="trend-status-header">
+                                            <span class="status-title">AI Market Trend</span>
+                                            <span id="dropdown-trend-badge" class="trend-badge-pill sideways">
+                                                <i data-lucide="minus" class="trend-badge-icon"></i>
+                                                <span>Sideways</span>
+                                            </span>
+                                        </div>
+                                        <div class="trend-status-details">
+                                            <div class="detail-item">
+                                                <span class="detail-label">Strength:</span>
+                                                <span id="trend-strength-val" class="detail-val trend-moderate">Moderate</span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Volatility:</span>
+                                                <span id="trend-volatility-val" class="detail-val">0.00%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="dropdown-divider"></div>
+                                    
+                                    <div class="dropdown-item toggle-item" id="opt-auto-sr">
+                                        <div class="item-left">
+                                            <i data-lucide="sparkles" class="item-icon"></i>
+                                            <div class="item-text">
+                                                <span class="item-title">AI Auto-Detect</span>
+                                                <span class="item-desc">Calculate S&R for entire view</span>
+                                            </div>
+                                        </div>
+                                        <label class="switch-toggle">
+                                            <input type="checkbox" id="chk-auto-sr">
+                                            <span class="switch-slider"></span>
+                                        </label>
+                                    </div>
+                                    
+                                    <div class="dropdown-divider"></div>
+                                    
+                                    <button class="dropdown-item action-btn" id="opt-range-sr">
+                                        <i data-lucide="ruler" class="item-icon"></i>
+                                        <div class="item-text">
+                                            <span class="item-title">Period Range Analysis</span>
+                                            <span class="item-desc">Click two dates to analyze period</span>
+                                        </div>
+                                    </button>
+                                    
+                                    <button class="dropdown-item action-btn" id="opt-draw-sr">
+                                        <i data-lucide="edit-3" class="item-icon"></i>
+                                        <div class="item-text">
+                                            <span class="item-title">Interactive Draw Level</span>
+                                            <span class="item-desc">Click to place & validate level</span>
+                                        </div>
+                                    </button>
+                                    
+                                    <div class="dropdown-ma-section">
+                                        <span class="ma-section-title">Moving Averages</span>
+                                        <div class="ma-grid">
+                                            <div class="ma-grid-header">Type</div>
+                                            <div class="ma-grid-header" data-desc="20 Periods: Tracks short-term trend and day-trading momentum. Highly effective for scalping strategies.">20</div>
+                                            <div class="ma-grid-header" data-desc="50 Periods: Tracks medium-term trend. Frequently used as dynamic support/resistance levels.">50</div>
+                                            <div class="ma-grid-header" data-desc="100 Periods: Major trend indicator. Acts as a key momentum area for medium-to-long term trends.">100</div>
+                                            <div class="ma-grid-header" data-desc="200 Periods: Long-term trend baseline. Used by institutional traders to filter Bull and Bear markets.">200</div>
+                                            
+                                            <!-- SMA Row -->
+                                            <div class="ma-row-label" data-desc="Simple Moving Average (SMA): A simple arithmetic mean of close prices. Excellent for filtering market noise, though it has higher lag.">SMA</div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-sma-20" class="ma-chk" data-type="sma" data-period="20"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-sma-50" class="ma-chk" data-type="sma" data-period="50"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-sma-100" class="ma-chk" data-type="sma" data-period="100"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-sma-200" class="ma-chk" data-type="sma" data-period="200"></div>
+                                            
+                                            <!-- EMA Row -->
+                                            <div class="ma-row-label" data-desc="Exponential Moving Average (EMA): Places higher weight on recent data points. Responds faster to price changes than SMA.">EMA</div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-ema-20" class="ma-chk" data-type="ema" data-period="20"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-ema-50" class="ma-chk" data-type="ema" data-period="50"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-ema-100" class="ma-chk" data-type="ema" data-period="100"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-ema-200" class="ma-chk" data-type="ema" data-period="200"></div>
+                                            
+                                            <!-- MMA Row -->
+                                            <div class="ma-row-label" data-desc="Modified Moving Average (MMA/SMMA): Smoothed Moving Average. Highly stable with moderate lag, ideal for long-term swing analysis.">MMA</div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-mma-20" class="ma-chk" data-type="mma" data-period="20"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-mma-50" class="ma-chk" data-type="mma" data-period="50"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-mma-100" class="ma-chk" data-type="mma" data-period="100"></div>
+                                            <div class="ma-cell"><input type="checkbox" id="ma-mma-200" class="ma-chk" data-type="mma" data-period="200"></div>
+                                        </div>
+                                        <div class="ma-desc-box" id="ma-desc-box">
+                                            Hover over any Moving Average type, period, or checkbox to view its trading guidance.
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="dropdown-divider"></div>
+                                    
+                                    <div class="dropdown-indicators-section">
+                                        <span class="ind-section-title">Oscillators</span>
+                                        <div class="dropdown-item toggle-item" id="opt-macd">
+                                            <div class="item-left">
+                                                <i data-lucide="activity" class="item-icon"></i>
+                                                <div class="item-text">
+                                                    <span class="item-title">MACD</span>
+                                                    <span class="item-desc">Trend-following momentum (12, 26, 9)</span>
+                                                </div>
+                                            </div>
+                                            <label class="switch-toggle">
+                                                <input type="checkbox" id="chk-macd">
+                                                <span class="switch-slider"></span>
+                                            </label>
+                                        </div>
+                                        <div class="dropdown-item toggle-item" id="opt-stoch-rsi">
+                                            <div class="item-left">
+                                                <i data-lucide="sliders" class="item-icon"></i>
+                                                <div class="item-text">
+                                                    <span class="item-title">Stochastic RSI</span>
+                                                    <span class="item-desc">Momentum oscillator (14, 14, 3, 3)</span>
+                                                </div>
+                                            </div>
+                                            <label class="switch-toggle">
+                                                <input type="checkbox" id="chk-stoch-rsi">
+                                                <span class="switch-slider"></span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="dropdown-divider"></div>
+                                    
+                                    <div class="dropdown-indicators-section">
+                                        <span class="ind-section-title">Fibonacci</span>
+                                        <div class="dropdown-item toggle-item" id="opt-auto-fib">
+                                            <div class="item-left">
+                                                <i data-lucide="percent" class="item-icon"></i>
+                                                <div class="item-text">
+                                                    <span class="item-title">Auto Fibonacci</span>
+                                                    <span class="item-desc">Auto-draw Retracements (Lookback: 100)</span>
+                                                </div>
+                                            </div>
+                                            <label class="switch-toggle">
+                                                <input type="checkbox" id="chk-auto-fib">
+                                                <span class="switch-slider"></span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="dropdown-divider"></div>
+                                    
+                                    <button class="dropdown-item action-btn clear-btn" id="opt-clear-sr">
+                                        <i data-lucide="trash-2" class="item-icon"></i>
+                                        <div class="item-text">
+                                            <span class="item-title">Clear All Levels</span>
+                                            <span class="item-desc">Remove all lines and overlays</span>
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+                            <span class="live-indicator">
+                                <span class="pulse-ring"></span>
+                                <span class="pulse-dot"></span>
+                                Live Trades
+                            </span>
+                        </div>
+                    </div>
+                    <div class="card-body chart-body">
+                        <!-- Grouped Timeframe Selectors -->
+                        <div class="timeframe-groups-container">
+                            <div class="timeframe-group">
+                                <span class="group-label">Scalping</span>
+                                <div class="group-buttons">
+                                    <button class="tf-btn" data-interval="5s">5s</button>
+                                    <button class="tf-btn" data-interval="15s">15s</button>
+                                    <button class="tf-btn" data-interval="30s">30s</button>
+                                </div>
+                            </div>
+                            <div class="timeframe-group">
+                                <span class="group-label">Intraday</span>
+                                <div class="group-buttons">
+                                    <button class="tf-btn active" data-interval="1m">1m</button>
+                                    <button class="tf-btn" data-interval="5m">5m</button>
+                                    <button class="tf-btn" data-interval="15m">15m</button>
+                                    <button class="tf-btn" data-interval="30m">30m</button>
+                                </div>
+                            </div>
+                            <div class="timeframe-group">
+                                <span class="group-label">Swing</span>
+                                <div class="group-buttons">
+                                    <button class="tf-btn" data-interval="1h">1h</button>
+                                    <button class="tf-btn" data-interval="6h">6h</button>
+                                    <button class="tf-btn" data-interval="12h">12h</button>
+                                </div>
+                            </div>
+                            <div class="timeframe-group">
+                                <span class="group-label">Positional</span>
+                                <div class="group-buttons">
+                                    <button class="tf-btn" data-interval="1d">1d</button>
+                                    <button class="tf-btn" data-interval="3d">3d</button>
+                                    <button class="tf-btn" data-interval="1mo">1mo</button>
+                                </div>
+                            </div>
+                            <div class="timeframe-group">
+                                <span class="group-label">Long-Term</span>
+                                <div class="group-buttons">
+                                    <button class="tf-btn" data-interval="3mo">3mo</button>
+                                    <button class="tf-btn" data-interval="6mo">6mo</button>
+                                    <button class="tf-btn" data-interval="1y">1y</button>
+                                    <button class="tf-btn" data-interval="3y">3y</button>
+                                    <button class="tf-btn" data-interval="5y">5y</button>
+                                    <button class="tf-btn" data-interval="all">All</button>
+                                </div>
+                            </div>
+                            <div class="timeframe-group">
+                                <span class="group-label">Chart Style</span>
+                                <div class="group-buttons">
+                                    <button class="ct-btn active" data-type="area">Line</button>
+                                    <button class="ct-btn" data-type="candlestick">Candles</button>
+                                    <button class="ct-btn" data-type="bar">Bars</button>
+                                    <button class="ct-btn" data-type="aesthetic">Aesthetic</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="chart-wrapper" style="position: relative; flex: 1; min-height: 350px; display: flex; flex-direction: column; gap: 8px;">
+                            <div id="chart-toast-container" class="chart-toast-container"></div>
+                            <div id="chart-container" class="chart-container" style="position: relative; flex: 1;"></div>
+                            <div id="macd-container" class="macd-container hidden"></div>
+                            <div id="stoch-rsi-container" class="stoch-rsi-container hidden"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Live Trade Feed -->
+            <div class="panel-right">
+                <div class="card trades-card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <i data-lucide="activity" class="icon-primary"></i>
+                            <span>Recent Market Trades</span>
+                        </div>
+                    </div>
+                    <div class="card-body trades-body">
+                        <div class="trades-table-header">
+                            <span>Time</span>
+                            <span class="text-right">Price</span>
+                            <span class="text-right">Size</span>
+                        </div>
+                        <div class="trades-list" id="trades-list">
+                            <!-- Populated dynamically by javascript -->
+                            <div class="trades-placeholder">Waiting for stream data...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+        
+        <!-- Footer -->
+        <footer class="app-footer-bar">
+            <span>Powered by Binance Public WebSocket API</span>
+            <span class="footer-divider">•</span>
+            <span id="latency-val">Latency: -- ms</span>
+        </footer>
+    </div>
+
+    <!-- App Logic -->
+    <script src="app.js"></script>
+</body>
+</html>

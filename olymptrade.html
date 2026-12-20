@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Olymp Trade - SatoshiStream</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Style Sheet -->
+    <link rel="stylesheet" href="style.css">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .olymptrade-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            margin-top: 16px;
+            gap: 16px;
+            min-height: 0;
+        }
+        
+        .split-container {
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            gap: 16px;
+            flex: 1;
+            min-height: 0;
+        }
+
+        @media (max-width: 1024px) {
+            .split-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .info-card {
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-card);
+            display: flex;
+            flex-direction: column;
+            border-radius: var(--radius-lg);
+        }
+
+        .info-body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            text-align: center;
+            flex: 1;
+        }
+
+        .info-large-icon {
+            width: 44px;
+            height: 44px;
+            color: var(--accent-primary);
+            margin-bottom: 12px;
+            animation: pulse-glow 2s infinite ease-in-out;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.6; filter: drop-shadow(0 0 2px rgba(99, 102, 241, 0.2)); }
+            50% { opacity: 1; filter: drop-shadow(0 0 12px rgba(99, 102, 241, 0.6)); }
+        }
+
+        .info-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+            color: var(--text-primary);
+        }
+
+        .info-desc {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+            margin-bottom: 16px;
+        }
+        
+        .iframe-card {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-radius: var(--radius-lg);
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-card);
+            overflow: hidden;
+        }
+
+        .iframe-body-container {
+            padding: 0 !important;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 450px;
+        }
+
+        .iframe-container {
+            flex: 1;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #0d1117;
+        }
+
+        .iframe-container iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .btn-launch-platform {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 18px;
+            border-radius: var(--radius-full);
+            background: var(--accent-primary);
+            color: #ffffff;
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-decoration: none;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+            transition: all 0.3s ease;
+            margin-top: 4px;
+            margin-bottom: 16px;
+        }
+
+        .btn-launch-platform:hover {
+            background: #4f46e5;
+            box-shadow: 0 4px 20px rgba(99, 102, 241, 0.6);
+            transform: translateY(-1px);
+        }
+
+        .btn-back-dashboard {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: var(--radius-full);
+            font-size: 0.78rem;
+            font-weight: 600;
+            font-family: var(--font-sans);
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: all 0.3s ease;
+        }
+
+        .btn-back-dashboard:hover {
+            border-color: var(--accent-primary);
+            color: var(--text-primary);
+            background: var(--accent-primary-dim);
+        }
+
+        /* Extension Linker Specific CSS */
+        .extension-status-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 20px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .linker-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: var(--radius-full);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .linker-status.connected {
+            background: rgba(34, 197, 94, 0.15);
+            color: var(--green);
+        }
+
+        .linker-status.disconnected {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--red);
+        }
+
+        .linker-status .status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .linker-status.connected .status-dot {
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+        }
+
+        .linker-status.disconnected .status-dot {
+            background: var(--red);
+        }
+
+        .control-actions-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 100%;
+            max-width: 300px;
+            margin-bottom: 16px;
+            border-top: 1px solid var(--border-subtle);
+            padding-top: 16px;
+        }
+
+        .control-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border-radius: var(--radius-md);
+            font-size: 0.8rem;
+            font-weight: 600;
+            font-family: var(--font-sans);
+            cursor: pointer;
+            border: 1px solid var(--border-subtle);
+            color: var(--text-primary);
+            transition: all 0.25s ease;
+        }
+
+        .control-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            background: rgba(255, 255, 255, 0.02) !important;
+            border-color: var(--border-subtle) !important;
+            color: var(--text-muted) !important;
+            box-shadow: none !important;
+            transform: none !important;
+        }
+
+        .control-btn.buy-btn {
+            background: rgba(34, 197, 94, 0.08);
+            border-color: rgba(34, 197, 94, 0.3);
+            color: var(--green);
+        }
+
+        .control-btn.buy-btn:hover:not(:disabled) {
+            background: rgba(34, 197, 94, 0.16);
+            border-color: var(--green);
+            box-shadow: var(--shadow-glow-green);
+        }
+
+        .control-btn.sell-btn {
+            background: rgba(239, 68, 68, 0.08);
+            border-color: rgba(239, 68, 68, 0.3);
+            color: var(--red);
+        }
+
+        .control-btn.sell-btn:hover:not(:disabled) {
+            background: rgba(239, 68, 68, 0.16);
+            border-color: var(--red);
+            box-shadow: var(--shadow-glow-red);
+        }
+
+        .control-btn.balance-btn {
+            background: var(--bg-elevated);
+        }
+
+        .control-btn.balance-btn:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: var(--text-muted);
+        }
+
+        .balance-display-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 300px;
+            padding: 10px 14px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+        }
+
+        .balance-display-box strong {
+            font-family: var(--font-mono);
+            font-size: 0.92rem;
+            color: var(--text-primary);
+        }
+
+        .control-btn.logout-btn {
+            background: rgba(251, 191, 36, 0.06);
+            border-color: rgba(251, 191, 36, 0.25);
+            color: #fbbf24;
+        }
+
+        .control-btn.logout-btn:hover:not(:disabled) {
+            background: rgba(251, 191, 36, 0.14);
+            border-color: #fbbf24;
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.2);
+        }
+
+        .action-status-msg {
+            width: 100%;
+            max-width: 300px;
+            padding: 8px 14px;
+            border-radius: var(--radius-sm);
+            font-size: 0.75rem;
+            font-weight: 500;
+            text-align: center;
+            animation: fadeSlideIn 0.3s ease;
+        }
+
+        .action-status-msg.hidden { display: none; }
+
+        .action-status-msg.success {
+            background: rgba(34, 197, 94, 0.1);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            color: var(--green);
+        }
+
+        .action-status-msg.error {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: var(--red);
+        }
+
+        .action-status-msg.info {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            color: var(--accent-primary);
+        }
+
+        @keyframes fadeSlideIn {
+            from { opacity: 0; transform: translateY(-4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-logo">
+                <div class="logo-icon">OT</div>
+                <div class="logo-text">
+                    <h1>Olymp Trade Portal</h1>
+                    <p>Trade Operations Terminal</p>
+                </div>
+            </div>
+            
+            <div class="connection-status-container">
+                <a href="index.html" class="btn-back-dashboard">
+                    <i data-lucide="arrow-left" class="icon-btn"></i>
+                    <span>Back to Dashboard</span>
+                </a>
+                <a href="https://olymptrade.com/platform" target="_blank" class="btn-olymptrade">
+                    <i data-lucide="external-link" class="icon-btn"></i>
+                    <span>Launch in New Tab</span>
+                </a>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Layout -->
+        <main class="olymptrade-panel">
+            <div class="split-container">
+                <!-- Left Panel: Instructions, Status, and Controls -->
+                <div class="card info-card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <i data-lucide="shield-alert" class="icon-primary"></i>
+                            <span>Security & Connection Notice</span>
+                        </div>
+                    </div>
+                    <div class="card-body info-body">
+                        <i data-lucide="info" class="info-large-icon"></i>
+                        <h2 class="info-title">Platform Framing Restrictions</h2>
+                        <p class="info-desc">
+                            Olymp Trade blocks standard framing. Please load our Chrome Extension under developer mode to embed the platform directly.
+                        </p>
+                        <a href="https://olymptrade.com/platform" target="_blank" class="btn-launch-platform">
+                            <i data-lucide="external-link" style="width: 14px; height: 14px;"></i>
+                            <span>Open Platform Separately</span>
+                        </a>
+
+                        <div class="extension-status-row">
+                            <span>Linker Status:</span>
+                            <span id="linker-status-badge" class="linker-status disconnected">
+                                <span class="status-dot"></span>
+                                <span id="linker-status-text">Extension Offline</span>
+                            </span>
+                        </div>
+
+                        <div class="control-actions-group">
+                            <button id="btn-quick-buy" class="control-btn buy-btn" disabled>
+                                <i data-lucide="trending-up" style="width: 14px; height: 14px;"></i>
+                                <span>Quick Buy (Up)</span>
+                            </button>
+                            <button id="btn-quick-sell" class="control-btn sell-btn" disabled>
+                                <i data-lucide="trending-down" style="width: 14px; height: 14px;"></i>
+                                <span>Quick Sell (Down)</span>
+                            </button>
+                            <button id="btn-get-balance" class="control-btn balance-btn" disabled>
+                                <i data-lucide="wallet" style="width: 14px; height: 14px;"></i>
+                                <span>Check Account Balance</span>
+                            </button>
+                        </div>
+                        
+                        <div class="balance-display-box hidden" id="balance-display-box">
+                            <span>Balance Value:</span>
+                            <strong id="platform-balance-val">--</strong>
+                        </div>
+
+                        <div class="control-actions-group" style="border-top: 1px solid var(--border-subtle); padding-top: 12px;">
+                            <button id="btn-logout" class="control-btn logout-btn" disabled>
+                                <i data-lucide="log-out" style="width: 14px; height: 14px;"></i>
+                                <span>Logout / Switch Account</span>
+                            </button>
+                        </div>
+
+                        <div id="action-status-msg" class="action-status-msg hidden"></div>
+                    </div>
+                </div>
+
+                <!-- Right Panel: The Embedded Iframe Frame -->
+                <div class="card iframe-card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <i data-lucide="terminal" class="icon-primary"></i>
+                            <span>Embedded Terminal Frame</span>
+                        </div>
+                    </div>
+                    <div class="card-body iframe-body-container">
+                        <div class="iframe-container">
+                            <iframe src="https://olymptrade.com/platform" title="Olymp Trade Terminal"></iframe>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+        
+        <!-- Footer -->
+        <footer class="app-footer-bar">
+            <span>SatoshiStream Integrated Platform Portal</span>
+            <span class="footer-divider">•</span>
+            <span>External Trade Integrator</span>
+        </footer>
+    </div>
+
+    <!-- Initialize Lucide Icons -->
+    <script>
+        lucide.createIcons();
+    </script>
+    <!-- Extension Communication JS -->
+    <script>
+        let requestIdCounter = 0;
+        const pendingRequests = new Map();
+
+        // Helper to send message to extension and get response
+        function sendExtensionCommand(action, payload = {}) {
+            return new Promise((resolve, reject) => {
+                const requestId = ++requestIdCounter;
+                const message = {
+                    type: 'SATOSHI_STREAM_CMD',
+                    action: action,
+                    requestId: requestId,
+                    ...payload
+                };
+
+                // Store promise resolver
+                pendingRequests.set(requestId, { resolve, reject });
+
+                // Set a timeout to reject if extension is offline (1 second)
+                const timeoutId = setTimeout(() => {
+                    if (pendingRequests.has(requestId)) {
+                        pendingRequests.delete(requestId);
+                        reject(new Error("Timeout: Linker Extension is offline or not installed."));
+                    }
+                }, 1000);
+
+                pendingRequests.get(requestId).timeoutId = timeoutId;
+
+                window.postMessage(message, '*');
+            });
+        }
+
+        // Listen for responses back from content script
+        window.addEventListener('message', (event) => {
+            // Accept from ourselves only
+            if (event.source !== window) return;
+
+            if (event.data && event.data.type === 'SATOSHI_STREAM_RESP') {
+                const { requestId, response } = event.data;
+                if (pendingRequests.has(requestId)) {
+                    const req = pendingRequests.get(requestId);
+                    clearTimeout(req.timeoutId);
+                    pendingRequests.delete(requestId);
+
+                    if (response && response.error) {
+                        req.reject(new Error(response.error));
+                    } else {
+                        req.resolve(response);
+                    }
+                }
+            }
+        });
+
+        // Ping extension periodically to update UI status
+        const linkerStatusBadge = document.getElementById('linker-status-badge');
+        const linkerStatusText = document.getElementById('linker-status-text');
+        const buyBtn = document.getElementById('btn-quick-buy');
+        const sellBtn = document.getElementById('btn-quick-sell');
+        const balanceBtn = document.getElementById('btn-get-balance');
+        const logoutBtn = document.getElementById('btn-logout');
+        const statusMsg = document.getElementById('action-status-msg');
+
+        function showStatus(text, type = 'info', duration = 4000) {
+            statusMsg.textContent = text;
+            statusMsg.className = 'action-status-msg ' + type;
+            if (duration > 0) {
+                setTimeout(() => {
+                    statusMsg.classList.add('hidden');
+                }, duration);
+            }
+        }
+
+        function checkLinker() {
+            sendExtensionCommand('PING')
+                .then((res) => {
+                    linkerStatusBadge.className = 'linker-status connected';
+                    linkerStatusText.textContent = 'Linker Connected';
+                    buyBtn.disabled = false;
+                    sellBtn.disabled = false;
+                    balanceBtn.disabled = false;
+                    logoutBtn.disabled = false;
+                })
+                .catch(() => {
+                    linkerStatusBadge.className = 'linker-status disconnected';
+                    linkerStatusText.textContent = 'Extension Offline';
+                    buyBtn.disabled = true;
+                    sellBtn.disabled = true;
+                    balanceBtn.disabled = true;
+                    logoutBtn.disabled = true;
+                });
+        }
+
+        // Initial check and trigger loop
+        checkLinker();
+        setInterval(checkLinker, 3000);
+
+        // Action events
+        buyBtn.addEventListener('click', () => {
+            sendExtensionCommand('BUY')
+                .then(res => alert(res.message))
+                .catch(err => alert(err.message));
+        });
+
+        sellBtn.addEventListener('click', () => {
+            sendExtensionCommand('SELL')
+                .then(res => alert(res.message))
+                .catch(err => alert(err.message));
+        });
+
+        balanceBtn.addEventListener('click', () => {
+            sendExtensionCommand('GET_BALANCE')
+                .then(res => {
+                    const box = document.getElementById('balance-display-box');
+                    box.classList.remove('hidden');
+                    document.getElementById('platform-balance-val').textContent = res.balance;
+                    showStatus('Balance retrieved successfully', 'success');
+                })
+                .catch(err => showStatus(err.message, 'error'));
+        });
+
+        let logoutConfirmPending = false;
+        let logoutConfirmTimer = null;
+
+        logoutBtn.addEventListener('click', () => {
+            // First click: ask for confirmation
+            if (!logoutConfirmPending) {
+                logoutConfirmPending = true;
+                logoutBtn.querySelector('span').textContent = 'Click again to confirm';
+                logoutBtn.style.borderColor = '#ef4444';
+                logoutBtn.style.color = '#ef4444';
+                showStatus('Click the button again within 3s to confirm logout', 'info', 3000);
+
+                logoutConfirmTimer = setTimeout(() => {
+                    logoutConfirmPending = false;
+                    logoutBtn.querySelector('span').textContent = 'Logout / Switch Account';
+                    logoutBtn.style.borderColor = '';
+                    logoutBtn.style.color = '';
+                }, 3000);
+                return;
+            }
+
+            // Second click: confirmed — execute logout
+            clearTimeout(logoutConfirmTimer);
+            logoutConfirmPending = false;
+            logoutBtn.querySelector('span').textContent = 'Logging out...';
+
+            showStatus('Sending logout command...', 'info', 0);
+
+            // Try extension command first
+            sendExtensionCommand('LOGOUT')
+                .then(res => {
+                    showStatus(res.message || 'Logged out successfully!', 'success', 5000);
+                })
+                .catch(err => {
+                    console.warn('Extension logout failed:', err.message);
+                    showStatus('Extension unavailable. Redirecting to login...', 'info', 3000);
+                })
+                .finally(() => {
+                    // Always reload iframe to login page after a short delay
+                    setTimeout(() => {
+                        const iframe = document.querySelector('.iframe-container iframe');
+                        if (iframe) {
+                            iframe.src = 'https://olymptrade.com/login';
+                            showStatus('Redirected to login page. You can sign in with a different account.', 'success', 8000);
+                        }
+                        logoutBtn.querySelector('span').textContent = 'Logout / Switch Account';
+                        logoutBtn.style.borderColor = '';
+                        logoutBtn.style.color = '';
+                    }, 1500);
+                });
+        });
+    </script>
+</body>
+</html>
